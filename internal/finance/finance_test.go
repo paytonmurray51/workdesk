@@ -66,6 +66,7 @@ func TestAmountToSend(t *testing.T) {
 // full is the approved mockup's plan.
 func full() (Plan, map[string]Balance) {
 	p := Default()
+	p.Paydays.Second = SecondLastBusinessDay // as in the mockup
 	p.Start = "2026-12-15"
 	st := p.Start
 	p.Paychecks = []Paycheck{{"p1", "Paycheck 1", 2600_00, st}, {"p2", "Paycheck 2", 1600_00, st}}
@@ -316,6 +317,14 @@ func TestPaydays(t *testing.T) {
 		if isHoliday(parse(d)) != want {
 			t.Errorf("holiday %s != %v", d, want)
 		}
+	}
+}
+
+func TestDefaultPaydays(t *testing.T) {
+	p := Default().Paydays
+	n := int(monthOf("2026-12-01")) * 2
+	if a, b := p.payday(n).Date, p.payday(n+1).Date; a != "2026-12-15" || b != "2026-12-30" {
+		t.Fatalf("default paydays = %s %s", a, b)
 	}
 }
 

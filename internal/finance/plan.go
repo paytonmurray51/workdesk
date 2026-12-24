@@ -133,7 +133,7 @@ type Rules struct {
 // Default is the empty plan the editor starts from.
 func Default() Plan {
 	return Plan{
-		Paydays:   Paydays{FirstDay: 15, Second: SecondLastBusinessDay, SecondDay: 30},
+		Paydays:   Paydays{FirstDay: 15, Second: SecondDayOfMonth, SecondDay: 30},
 		Paychecks: []Paycheck{}, Bills: []Bill{}, Debts: []Debt{}, Funds: []Fund{},
 		Transfers: []Transfer{
 			{ID: "spending", Name: "Spending", Kind: KindSpending},

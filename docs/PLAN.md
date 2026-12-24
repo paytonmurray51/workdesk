@@ -128,8 +128,8 @@ resource_metadata=…` so connectors discover OAuth. Sample routine prompt:
 
 All rules are in `internal/finance`, a pure package with tests. Nothing is estimated by AI.
 
-- **Paydays:** the 15th and the last business day (or a set day), moved earlier when that isn't
-  a business day. Bank holidays follow the Federal Reserve calendar.
+- **Paydays:** the 15th and the 30th by default (the second can be the last business day
+  instead), moved earlier when that isn't a business day. Bank holidays follow the Federal Reserve calendar.
 - **Pay period:** switches when every paycheck for a payday has been recorded. Until that
   payday's extra payment is recorded, the board shows it as "ready to send".
 - **Amount to send** = Bills balance + paychecks not yet received - transfers not yet made
