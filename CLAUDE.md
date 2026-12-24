@@ -6,7 +6,13 @@ MCP tools and milestones. Update it when a decision changes.
 ## Rules
 
 - The app never stores email, calendar or Jira credentials. Claude posts data in; items keep a
-  link back to the source.
+  link back to the source. One exception: read-only Plaid access tokens for the Finance board,
+  encrypted at rest with a key from `.env`. Never log them or return them through the API or
+  MCP. Never store bank usernames or passwords, or request Plaid products that move money.
+- This repo is public. Never commit real balances, debts, lenders, account numbers or bank
+  data, including in tests, docs, screenshots and commit messages.
+- Finance money rules live only in `internal/finance` (pure Go, integer cents, tested). The UI
+  and MCP show its results and never recalculate them.
 - Keep it lightweight: one Go binary (UI + REST API + MCP), SQLite, embedded Preact frontend,
   one small container. Don't add services (Redis, Postgres, queues) without asking.
 - Never commit secrets. Settings come from `.env` (gitignored); keep `.env.example` current.

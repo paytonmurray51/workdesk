@@ -31,7 +31,11 @@ type Board struct {
 	Color       string `json:"color"`
 	Timezone    string `json:"timezone"`
 	HasSchedule bool   `json:"has_schedule"`
+	Kind        string `json:"kind"` // "standard" or "finance"
 }
+
+// BoardFinance is the kind of board that shows the Finance screens.
+const BoardFinance = "finance"
 
 type List struct {
 	ID      int64  `json:"id"`
@@ -92,7 +96,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 // they are members of.
 func (s *Store) Boards(ctx context.Context, userID int64, admin bool) ([]Board, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, name, color, timezone, has_schedule FROM boards
+		SELECT id, name, color, timezone, has_schedule, kind FROM boards
 		WHERE ? OR id IN (SELECT board_id FROM board_members WHERE user_id = ?)
 		ORDER BY position, id`, admin, userID)
 	if err != nil {
@@ -102,7 +106,7 @@ func (s *Store) Boards(ctx context.Context, userID int64, admin bool) ([]Board, 
 	out := []Board{}
 	for rows.Next() {
 		var b Board
-		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Timezone, &b.HasSchedule); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Timezone, &b.HasSchedule, &b.Kind); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
@@ -114,9 +118,9 @@ func (s *Store) Boards(ctx context.Context, userID int64, admin bool) ([]Board, 
 func (s *Store) Board(ctx context.Context, id, userID int64, admin bool) (*Board, error) {
 	b := &Board{}
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT id, name, color, timezone, has_schedule FROM boards
+		SELECT id, name, color, timezone, has_schedule, kind FROM boards
 		WHERE id = ? AND (? OR id IN (SELECT board_id FROM board_members WHERE user_id = ?))`,
-		id, admin, userID).Scan(&b.ID, &b.Name, &b.Color, &b.Timezone, &b.HasSchedule)
+		id, admin, userID).Scan(&b.ID, &b.Name, &b.Color, &b.Timezone, &b.HasSchedule, &b.Kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

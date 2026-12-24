@@ -31,6 +31,7 @@ type Server struct {
 	ui       fs.FS
 	schemas  *mcp.SchemaCache
 	feedback feedbackLimiter
+	now      func() time.Time // swapped in tests
 }
 
 func New(cfg *config.Config, store *db.Store, ui fs.FS) *Server {
@@ -42,6 +43,7 @@ func New(cfg *config.Config, store *db.Store, ui fs.FS) *Server {
 		signer:   signer,
 		ui:       ui,
 		schemas:  mcp.NewSchemaCache(),
+		now:      time.Now,
 	}
 	s.google = &auth.Google{
 		ClientID:     cfg.GoogleClientID,

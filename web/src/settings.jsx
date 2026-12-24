@@ -29,7 +29,7 @@ function when(ts) {
   return new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function Settings({ boards, onBack }) {
+export function Settings({ boards, onBack, onPlan }) {
   const mcpURL = `${location.origin}/mcp`;
   return (
     <div class="desk">
@@ -56,6 +56,17 @@ export function Settings({ boards, onBack }) {
         {boards.map((b) => (
           <Tokens key={b.id} board={b} />
         ))}
+        {boards.some((b) => b.kind === 'finance') && (
+          <section class="tile" aria-labelledby="fin-h">
+            <header class="tile-head">
+              <h2 id="fin-h">Finance plan</h2>
+            </header>
+            <p>Paychecks, bills, transfers, debts, funds and rules.</p>
+            <div class="day-actions actions-start">
+              <button type="button" class="btn primary" onClick={onPlan}>Edit plan</button>
+            </div>
+          </section>
+        )}
       </div>
       <p>
         <button type="button" class="btn ghost" onClick={onBack}>← Back to board</button>

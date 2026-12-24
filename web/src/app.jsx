@@ -4,8 +4,12 @@ import { loadThemePref, saveThemePref, resolveTheme, applyTheme, nextPref } from
 import { BriefTile, ProgressTile, ListTile, CalendarTile, JiraTile, InboxTile, DayTile, boardNow } from './tiles.jsx';
 import { Settings } from './settings.jsx';
 import { FeedbackButton } from './feedback.jsx';
+import { FinanceBoard } from './finance.jsx';
+import { PlanEditor, okToLeave } from './plan.jsx';
 
 const BOARD_KEY = 'workdesk.board';
+const VIEWS = { '#settings': 'settings', '#finance-plan': 'plan' };
+const viewFromHash = () => VIEWS[location.hash] || 'desk';
 
 export function App() {
   const [state, setState] = useState({ phase: 'loading' });
@@ -103,26 +107,32 @@ function Desk({ me, boards, themeButton }) {
     return boards.some((b) => b.id === saved) ? saved : boards[0]?.id;
   });
   const board = boards.find((b) => b.id === boardId);
-  const [view, setView] = useState(() => (location.hash === '#settings' ? 'settings' : 'desk'));
+  const [view, setView] = useState(viewFromHash);
   useEffect(() => {
-    const onHash = () => setView(location.hash === '#settings' ? 'settings' : 'desk');
+    const onHash = () => setView(viewFromHash());
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
   const go = (v) => {
-    location.hash = v === 'settings' ? 'settings' : '';
+    if (!okToLeave()) return false;
+    location.hash = { settings: 'settings', plan: 'finance-plan' }[v] || '';
     setView(v);
+    scrollTo(0, 0);
+    return true;
   };
+  const financeBoard = boards.find((b) => b.kind === 'finance');
+  const inSettings = view === 'settings' || view === 'plan';
 
   const pick = (id) => {
+    if (view !== 'desk' && !go('desk')) return;
     setBoardId(id);
-    if (view !== 'desk') go('desk');
     try {
       localStorage.setItem(BOARD_KEY, String(id));
     } catch {}
   };
 
   const signOut = async () => {
+    if (!okToLeave()) return;
     await api.logout().catch(() => {});
     location.href = '/';
   };
@@ -144,8 +154,8 @@ function Desk({ me, boards, themeButton }) {
   );
   const user = (
     <>
-      <button type="button" class={'btn ghost' + (view === 'settings' ? ' active-ghost' : '')}
-        aria-pressed={view === 'settings'} onClick={() => go(view === 'settings' ? 'desk' : 'settings')}>
+      <button type="button" class={'btn ghost' + (inSettings ? ' active-ghost' : '')}
+        aria-pressed={inSettings} onClick={() => go(inSettings ? 'desk' : 'settings')}>
         Settings
       </button>
       <button type="button" class="btn ghost" onClick={signOut} title={me.email}>
@@ -158,7 +168,11 @@ function Desk({ me, boards, themeButton }) {
   return (
     <Shell themeButton={themeButton} nav={nav} user={user}>
       {view === 'settings' ? (
-        <Settings boards={boards} onBack={() => go('desk')} />
+        <Settings boards={boards} onBack={() => go('desk')} onPlan={() => go('plan')} />
+      ) : view === 'plan' && financeBoard ? (
+        <PlanEditor board={financeBoard} onDone={() => pick(financeBoard.id)} onCancel={() => go('settings')} />
+      ) : board?.kind === 'finance' ? (
+        <FinanceBoard key={board.id} board={board} hello={<Hello board={board} me={me} />} onPlan={() => go('plan')} />
       ) : board ? (
         <Board key={board.id} board={board} me={me} />
       ) : (

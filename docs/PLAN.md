@@ -30,6 +30,9 @@ the "Chosen direction · Option C, outdoors" artboards in the Workdesk design ca
   briefings and incidents (repo `paytonmurray51/homelab-fleet`). There is no "new board" UI;
   boards are added by migration.
 
+- A fourth board, **Finance** (2026-12-24, migration 007, `boards.kind = 'finance'`), has its own
+  screens instead of lists. See [Finance board](#finance-board).
+
 ## Stack (lightweight)
 
 | Part | Choice | Why |
@@ -59,6 +62,9 @@ the "Chosen direction · Option C, outdoors" artboards in the Workdesk design ca
 - `widgets` (board, name, JSON payload) — calendar events, Jira issues snapshot
 - `timeboxes` (board, date, start, end, kind: task / meeting / break, title, item_ids, accepted)
 - `layouts` (user, board, JSON of box order and sizes)
+- `finance_plans` (board, plan JSON, version), `finance_balances` (board, account, cents, as_of,
+  paid_off_on), `finance_entries` (what happened: paychecks, rent, bills, transfers, extra
+  payments, unplanned charges, with the balance changes each one made so it can be undone)
 
 ## API (REST, bearer token or session cookie)
 
@@ -84,6 +90,15 @@ PUT    /api/boards/{board}/days/{date}/timeboxes array or {boxes: [...]}, replac
 GET    /api/boards/{board}/days/{date}/timeboxes
 PATCH  /api/boards/{board}/days/{date}/timeboxes {accepted}; accept or un-accept the day's plan
 POST   /api/feedback                            {kind bug|idea|other, message, board, view, page}; files a GitHub issue (session only)
+# finance boards only (404 elsewhere); amounts are integer cents
+GET    /api/boards/{board}/finance               the calculated board
+GET    /api/boards/{board}/finance/calendar?month=YYYY-MM
+GET    /api/boards/{board}/finance/plan
+PUT    /api/boards/{board}/finance/plan          {plan, version}; 409 if it changed meanwhile
+POST   /api/boards/{board}/finance/preview       {plan}; next payday with an unsaved plan
+POST   /api/boards/{board}/finance/balances      {balances: {account: cents}, settled: [entries]}
+POST   /api/boards/{board}/finance/entries       {entries, adjust}; adjust also moves balances
+DELETE /api/boards/{board}/finance/entries/{id}  undo
 # session only (Settings UI)
 GET|POST /api/boards/{board}/tokens   DELETE /api/tokens/{id}
 GET      /api/connections             DELETE /api/connections/{id}
@@ -107,11 +122,40 @@ board's "Today". Unauthenticated calls get `401` with `WWW-Authenticate: Bearer
 resource_metadata=…` so connectors discover OAuth. Sample routine prompt:
 [docs/routines/morning-brief.md](routines/morning-brief.md).
 
+`clear_board` always refuses the Finance board.
+
+## Finance board
+
+All rules are in `internal/finance`, a pure package with tests. Nothing is estimated by AI.
+
+- **Paydays:** the 15th and the last business day (or a set day), moved earlier when that isn't
+  a business day. Bank holidays follow the Federal Reserve calendar.
+- **Pay period:** switches when every paycheck for a payday has been recorded. Until that
+  payday's extra payment is recorded, the board shows it as "ready to send".
+- **Amount to send** = Bills balance + paychecks not yet received - transfers not yet made
+  - unpaid bills due before the following payday (overdue ones included) - floor. Never
+  negative; a shortfall is shown instead.
+- **Rent** counts only once it arrives, then stays reserved until the bill it's held for is paid.
+- **Order:** Emergency fund up to its target, credit cards by highest rate, then loans in the
+  plan's order. A 0% promo card keeps its fixed payment and warns if it won't clear in time.
+- **Paid-off debts:** the split percentage of the payment stays in the amount to send and the
+  rest is added to giving, half on each payday, starting the payday after it's paid off.
+- **Tracked only:** other debts (such as a mortgage) and funds (such as a 401(k)) can be added
+  by hand and don't affect the amount to send.
+- **Linked bills:** marking a debt's bill paid lowers its balance by the estimated principal.
+- **Occurrences** are keyed by month (`2026-12`) or payday (`2026-12/2`), so changing a due day
+  later doesn't make old items look unpaid. New items count from the day they're added.
+- **Access:** connections and tokens list their boards by id, so existing ones don't get
+  Finance, and the consent page leaves it unticked.
+
+Phases: 1. board, plan editor and rules, with balances entered by hand (**built 2026-12-24**);
+2. MCP tools; 3. Plaid (read-only) and Sync now, including matching transactions to bills.
+
 ## Background jobs (inside the binary)
 
 - Midnight per board timezone: move unchecked Today items to the next day (skip weekends on
   boards marked work-days-only), increment `carried_days`.
-- Nightly SQLite backup to `/var/lib/workdesk/backups` (keep 14).
+- Not built yet: nightly SQLite backup to `/var/lib/workdesk/backups` (keep 14).
 
 ## Deploy on Proxmox
 
@@ -135,7 +179,7 @@ resource_metadata=…` so connectors discover OAuth. Sample routine prompt:
   `no-new-privileges` is off because on docker-host it makes exec fail.
 - Updates: GitHub Actions builds and pushes the image to GHCR (private) on each tag;
   `docker compose pull && docker compose up -d` on the VM.
-- Backups: Proxmox vzdump of the VM, plus nightly SQLite copies inside the data volume.
+- Backups: Proxmox vzdump of the VM, plus (not built yet) nightly SQLite copies inside the data volume.
 
 ## Work board schedule defaults
 

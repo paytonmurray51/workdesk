@@ -907,3 +907,643 @@ a.event-title:hover {
   color: var(--accent);
   font-weight: 600;
 }
+
+/* Finance board and plan editor */
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: -8px 2px 16px;
+}
+.fin-bar .grow {
+  margin-right: auto;
+}
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 14px 20px;
+  border-left: 5px solid var(--b, var(--accent));
+}
+.banner p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+.banner.bad {
+  --b: var(--danger);
+}
+.banner.warnb {
+  --b: var(--warn);
+}
+.banner.good {
+  --b: var(--accent);
+}
+.banner.info {
+  --b: var(--sun);
+}
+.pay-amt {
+  font-size: clamp(40px, 9vw, 60px);
+  line-height: 1.05;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  margin: 4px 0;
+}
+.pay-amt.short {
+  color: var(--danger);
+}
+.alloc {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.alloc li {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.alloc-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-weight: 600;
+}
+.meter {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--ring-track);
+  overflow: hidden;
+  margin: 8px 0 4px;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.meter.warnm span {
+  background: var(--warn);
+}
+.between {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.nextline {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+details.math {
+  margin-top: 8px;
+}
+details.math summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+details.math summary::before {
+  content: '▸';
+  margin-right: 8px;
+}
+details.math[open] summary::before {
+  content: '▾';
+}
+summary:focus-visible,
+select:focus-visible,
+.cal-day:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 2px;
+}
+.mathlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mathlist li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.mathlist li.total {
+  font-weight: 700;
+  border-top: 2px solid var(--muted);
+}
+.facts {
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+.facts div {
+  min-width: 0;
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.facts dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+.facts dd small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.gva-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.gva-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 92px 96px;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.gva-row > [role=cell]:not(:first-child),
+.gva-row > [role=columnheader]:not(:first-child) {
+  text-align: right;
+}
+.gva-row.head {
+  border-top: 0;
+  padding: 0 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.gva-row .lab {
+  display: none;
+}
+.gva-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.gva-row.flag {
+  box-shadow: inset 3px 0 0 var(--f);
+  padding-left: 10px;
+}
+.gva-row.over {
+  --f: var(--danger);
+}
+.gva-row.missing,
+.gva-row.unplanned {
+  --f: var(--warn);
+}
+.st-over {
+  color: var(--danger);
+}
+.st-missing,
+.st-unplanned {
+  color: var(--warn);
+}
+.gva-row .btn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.cal-wrap {
+  display: grid;
+  gap: 20px;
+}
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cal-nav strong {
+  min-width: 9.5em;
+  text-align: center;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cal-dow {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.cal-day {
+  appearance: none;
+  border: 1px solid var(--line);
+  margin: 0 -1px -1px 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  min-height: 60px;
+  min-width: 44px;
+  padding: 4px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cal-day:hover {
+  background: var(--surface-2);
+}
+.cal-day[aria-pressed=true] {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cal-day .d {
+  font-size: 14px;
+  line-height: 22px;
+  min-width: 22px;
+}
+.cal-day.is-today .d {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  text-align: center;
+  align-self: flex-start;
+  font-weight: 700;
+}
+.cal-pad {
+  border: 0;
+}
+.ev {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  min-width: 0;
+}
+.ev .t {
+  display: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mk {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  font: 700 13px/1 ui-sans-serif, system-ui, sans-serif;
+}
+.mk.bill {
+  border: 2px solid var(--danger);
+  color: var(--danger);
+  border-radius: 3px;
+}
+.mk.in {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 50%;
+}
+.mk.move {
+  position: relative;
+  color: var(--bg);
+}
+.mk.move::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  background: var(--sun);
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+.mk.move span {
+  position: relative;
+  font-size: 11px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.daylist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.daylist li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.daylist h3,
+.cal-side h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.debts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.debt {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  min-width: 0;
+}
+.debt h3 {
+  margin: 0;
+  font-size: 17px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+.debt .chip:not(.ok-chip) {
+  background: var(--surface);
+}
+.debt dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 10px 0 0;
+}
+.debt dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.debt dd {
+  margin: 0;
+  font-weight: 600;
+}
+.debt .note {
+  margin: 10px 0 0;
+}
+.fund + .fund {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.fund h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.fund p {
+  margin: 4px 0;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.field > span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.inp {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.form-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.rowf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.rowf .full {
+  grid-column: 1/-1;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.check input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.savebar {
+  position: sticky;
+  bottom: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 16px;
+}
+.savebar p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+.order {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.order li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.order li > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+/* Four board tabs need tighter padding to fit a phone. */
+@media (max-width: 639px) {
+  .boards .board-tab {
+    padding: 0 4px;
+    font-size: 15px;
+  }
+  .cal-tile {
+    padding: 16px 7px;
+  }
+  .cal-tile .tile-head,
+  .cal-side,
+  .legend {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+  .cal-tile .tile-head {
+    flex-wrap: wrap;
+  }
+  .gva-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gva-row.head {
+    display: none;
+  }
+  .gva-row > .gva-name {
+    grid-column: 1/-1;
+  }
+  .gva-row > [role=cell]:not(:first-child) {
+    text-align: left;
+  }
+  .gva-row .lab {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+@media (min-width: 640px) {
+  .debts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fin-period .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rowf {
+    grid-template-columns: minmax(0, 1fr) 120px 84px;
+  }
+  .rowf .full {
+    grid-column: auto;
+  }
+}
+@media (min-width: 820px) {
+  .tiles.grid > .span-12 {
+    grid-column: 1/-1;
+  }
+  .cal-wrap {
+    grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
+  }
+  .cal-day {
+    min-height: 92px;
+  }
+  .ev .t {
+    display: block;
+  }
+  .ev .c {
+    display: none;
+  }
+}
+@media (min-width: 820px) and (max-width: 1099px) {
+  .tiles.grid > .fin-next,
+  .tiles.grid > .fin-period,
+  .tiles.grid > .fin-goal,
+  .tiles.grid > .fin-funds {
+    grid-column: 1/-1;
+  }
+}
+@media (min-width: 1100px) {
+  .fin-period .facts {
+    grid-template-columns: 1fr;
+  }
+  .debts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.section-t {
+  margin: 28px 2px 12px;
+  font-size: 22px;
+}
+.actions-start {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fin-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+.fin-dialog h3 {
+  margin: 8px 0 0;
+}
+.flat {
+  margin: 0;
+}
+.sent {
+  margin-top: 10px;
+}
+.as-of {
+  align-items: center;
+}
+.section.sub {
+  margin-top: 20px;
+}
+.gva-row .btn.ghost {
+  color: var(--muted);
+}
+.fund-amt {
+  font-size: 22px;
+}
+.rowf {
+  align-items: end;
+}
+.settle,
+.debt-edit {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.settle legend,
+.debt-edit legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.settle .grow {
+  flex: 1;
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .rowf {
+    grid-template-columns: minmax(0, 1fr) 120px auto;
+  }
+  .rowf.bill {
+    grid-template-columns: minmax(0, 1fr) 112px 84px auto;
+  }
+}
+@media (min-width: 640px) {
+  .rowf.fund-row {
+    grid-template-columns: minmax(0, 1fr) 110px 110px auto;
+  }
+}
