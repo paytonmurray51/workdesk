@@ -1547,3 +1547,37 @@ select:focus-visible,
     grid-template-columns: minmax(0, 1fr) 110px 110px auto;
   }
 }
+
+/* Bank connections */
+.rowf .bank-name {
+  grid-column: 1/-1;
+}
+.bank {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.bank .item-title {
+  overflow-wrap: anywhere;
+}
+.linkish {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (min-width: 820px) and (max-width: 1150px) {
+  .rowf.bill,
+  .rowf.fund-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .rowf.bill > .field:first-child,
+  .rowf.fund-row > .field:first-child {
+    grid-column: 1/-1;
+  }
+}

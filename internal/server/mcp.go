@@ -83,6 +83,7 @@ func (s *Server) newMCPServer(p *principal) *mcp.Server {
 			"confirm must be the board's exact name.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)},
 	}, t.clearBoard)
+	t.addFinanceTools(srv)
 	return srv
 }
 
@@ -139,9 +140,12 @@ func (t *mcpTools) resolveList(ctx context.Context, listID int64, board, name st
 
 func toolErr(err error) error {
 	var ie inputError
+	var fe db.FinanceError
 	switch {
 	case errors.As(err, &ie):
 		return ie
+	case errors.As(err, &fe):
+		return fe
 	case errors.Is(err, db.ErrInvalid):
 		return errors.New("invalid input: check required fields and limits")
 	case errors.Is(err, db.ErrNotFound):

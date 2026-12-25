@@ -18,6 +18,13 @@ const timeFmt = "2006-01-02T15:04:05Z"
 // now is swapped in tests.
 var now = func() time.Time { return time.Now().UTC() }
 
+// SetClock replaces the clock and returns a function that puts it back. For tests.
+func SetClock(f func() time.Time) (restore func()) {
+	old := now
+	now = func() time.Time { return f().UTC() }
+	return func() { now = old }
+}
+
 type User struct {
 	ID        int64  `json:"id"`
 	GoogleSub string `json:"-"`

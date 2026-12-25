@@ -67,11 +67,131 @@ export function Settings({ boards, onBack, onPlan }) {
             </div>
           </section>
         )}
+        {boards.filter((b) => b.kind === 'finance').map((b) => <Banks key={b.id} board={b} onPlan={onPlan} />)}
       </div>
       <p>
         <button type="button" class="btn ghost" onClick={onBack}>← Back to board</button>
       </p>
     </div>
+  );
+}
+
+const BANK_STATE = {
+  ok: ['Working', 'ok-chip'],
+  new: ['Getting your data…', ''],
+  login: ['Sign in again', 'warn'],
+  failed: ['Last sync failed', 'warn'],
+  expiring: ['Access ends soon', 'warn'],
+  other: ['Other environment', 'warn'],
+};
+
+function Banks({ board, onPlan }) {
+  const [data, setData] = useState(null);
+  const [plan, setPlan] = useState(null);
+  const [err, setErr] = useState('');
+  const load = () => api.banks(board.id).then(setData, (e) => setErr(e.message));
+  useEffect(() => {
+    load();
+    api.financePlan(board.id).then(setPlan, (e) => setErr(e.message));
+  }, [board.id]);
+  const waiting = data && (data.sync.running || data.sync.banks.some((b) => b.state === 'new'));
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [waiting]);
+
+  const act = async (promise) => {
+    setErr('');
+    try {
+      setData(await promise);
+    } catch (e) {
+      setErr(e.message);
+      load(); // puts a refused choice back
+    }
+  };
+  const unlink = (i, name) => {
+    const what = i.env === 'sandbox'
+      ? 'Its test transactions are removed too.'
+      : 'Its balances stop updating. What was already recorded stays. The trial connection it used is not given back.';
+    if (confirm(`Unlink ${name}? ${what}`)) act(api.unlinkBank(board.id, i.id));
+  };
+  const p = plan?.plan;
+  const roles = (type) =>
+    !p ? [] : type === 'credit' || type === 'loan'
+      ? p.debts.map((d) => [d.id, d.name])
+      : [['bills', 'Bills account'], ['emergency', 'Emergency fund'], ['irregular', 'Irregular fund'], ...p.funds.map((f) => [f.id, f.name])];
+  const noPlan = plan && plan.version === 0;
+  const unused = data?.items.some((i) => i.accounts.length > 0 && i.accounts.every((a) => !a.role));
+
+  return (
+    <section class="tile" aria-labelledby="banks-h">
+      <header class="tile-head">
+        <h2 id="banks-h">Bank connections</h2>
+        {data?.sync.enabled && data.sync.sandbox && <span class="chip warn">test mode</span>}
+      </header>
+      {err && <p class="error small" role="alert">{err}</p>}
+      {!data ? !err && <p class="muted">Loading…</p> : (
+        <>
+          {!data.sync.enabled && (
+            <p class={data.sync.problem ? 'warn-text' : 'muted'}>
+              {data.sync.problem ? `${data.sync.problem}.` : 'Bank linking isn’t set up. Add the Plaid settings to .env, then restart Workdesk. Until then, enter balances by hand.'}
+            </p>
+          )}
+          {data.sync.enabled && data.items.length === 0 && <p class="muted">No bank linked. Finance uses the balances you enter by hand.</p>}
+          {unused && <p class="warn-text">Choose what each account is for, so Finance can use it.</p>}
+          <ul class="items">
+            {data.items.map((i) => {
+              const b = data.sync.banks.find((x) => x.id === i.id);
+              const [label, cls] = BANK_STATE[b.state];
+              return (
+                <li class="bank" key={i.id}>
+                  <div class="between">
+                    <strong class="item-title">{b.name}</strong>
+                    <span class={`chip ${cls}`}>{label}</span>
+                  </div>
+                  <p class="small muted flat">
+                    Last sync {when(i.synced_at)}{b.expires ? ` · access until ${new Date(b.expires).toLocaleDateString()}` : ''}{b.error ? ` · ${b.error}` : ''}
+                  </p>
+                  {i.accounts.map((a) => (
+                    <label class="field" key={a.id}>
+                      <span>{a.name}{a.mask ? ` ··${a.mask}` : ''}</span>
+                      <select class="inp" value={a.role} onChange={(e) => act(api.setBankAccount(board.id, a.id, e.currentTarget.value))}>
+                        <option value="" selected={!a.role}>Not used</option>
+                        {roles(a.type).map(([v, l]) => <option value={v} selected={v === a.role}>{l}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                  <div class="day-actions actions-start">
+                    {b.state !== 'other' && data.sync.enabled && (
+                      <>
+                        <a class={'btn' + (b.state === 'login' || b.state === 'expiring' ? ' primary' : '')} href={`/finance/link?item=${i.id}`}>Sign in again</a>
+                        <a class="btn" href={`/finance/link?item=${i.id}&accounts=1`}>Change accounts</a>
+                      </>
+                    )}
+                    <button type="button" class="btn ghost danger" onClick={() => unlink(i, b.name)}>Unlink</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {data.sync.enabled && (
+            <div class="day-actions actions-start">
+              {noPlan
+                ? <button type="button" class="btn primary" onClick={onPlan}>Set up the plan first</button>
+                : <a class="btn primary" href="/finance/link">Link a bank</a>}
+            </div>
+          )}
+          {data.sync.enabled && !data.sync.sandbox && (
+            <p class="small muted">{data.trial_used} of {data.trial_max} trial connections used. Unlinking doesn’t give one back; signing in again doesn’t use one.</p>
+          )}
+          <p class="small muted">
+            Workdesk can read balances and transactions, never move money. For a bank that can’t be linked,{' '}
+            <button type="button" class="linkish" onClick={onPlan}>add the debt or fund by hand</button>.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 

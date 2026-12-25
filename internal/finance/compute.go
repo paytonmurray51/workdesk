@@ -54,6 +54,8 @@ type Period struct {
 	Low       int64  `json:"low_cents"`
 	LowOn     string `json:"low_on"`
 	LowFloor  bool   `json:"low_below_floor"`
+	Bank      string `json:"bank"`           // where the Bills balance comes from, when linked
+	Awaiting  int64  `json:"awaiting_cents"` // marked done, not at the bank yet
 }
 
 // Send is what can go to extra payments on a payday, and how it was worked out.
@@ -108,6 +110,7 @@ type Row struct {
 	Status  string `json:"status"`
 	Note    string `json:"note"`
 	EntryID int64  `json:"entry_id"`
+	TxID    int64  `json:"tx_id"`
 }
 
 type DebtView struct {
@@ -125,6 +128,7 @@ type DebtView struct {
 	PaidOffOn string    `json:"paid_off_on"`
 	AsOf      string    `json:"as_of"`
 	Stale     bool      `json:"stale"`
+	Bank      string    `json:"bank"`
 	Bill      *DebtBill `json:"bill"`
 	Promo     *Promo    `json:"promo"`
 }
@@ -156,6 +160,7 @@ type FundView struct {
 	Tracked bool   `json:"tracked"`
 	AsOf    string `json:"as_of"`
 	Stale   bool   `json:"stale"`
+	Bank    string `json:"bank"`
 }
 
 // Suggestion is to move money from the Irregular fund to a debt.
@@ -472,7 +477,7 @@ func (c *calc) row(u unpaid) Row {
 	r := Row{Kind: u.kind, Ref: u.ref, Occ: u.occ, Name: u.name, Date: u.date, Plan: ptr(u.cents)}
 	if e := c.done[key(u.kind, u.ref, u.occ)]; e != nil {
 		diff := e.Cents - u.cents
-		r.Date, r.Actual, r.Diff, r.EntryID, r.Status = e.Date, ptr(e.Cents), ptr(diff), e.ID, StatusOK
+		r.Date, r.Actual, r.Diff, r.EntryID, r.TxID, r.Status = e.Date, ptr(e.Cents), ptr(diff), e.ID, e.TxID, StatusOK
 		if diff > c.Plan.Rules.Tolerance {
 			r.Status = StatusOver
 		} else if diff < -c.Plan.Rules.Tolerance {
@@ -527,7 +532,7 @@ func (c *calc) groups(ready *Send) []Group {
 		if e.Kind == EntryExtra && e.Occ == c.from.Occ {
 			diff := e.Cents - e.Planned
 			r := Row{Kind: e.Kind, Ref: e.Ref, Occ: e.Occ, Name: "Extra to " + c.accountName(e.Ref), Date: e.Date,
-				Plan: ptr(e.Planned), Actual: ptr(e.Cents), Diff: ptr(diff), Status: StatusOK, EntryID: e.ID}
+				Plan: ptr(e.Planned), Actual: ptr(e.Cents), Diff: ptr(diff), Status: StatusOK, EntryID: e.ID, TxID: e.TxID}
 			if diff > c.Plan.Rules.Tolerance {
 				r.Status = StatusOver
 			} else if diff < -c.Plan.Rules.Tolerance {
@@ -557,9 +562,13 @@ func (c *calc) groups(ready *Send) []Group {
 			continue
 		}
 		switch e.Kind {
-		case EntryCharge:
-			extra.Rows = append(extra.Rows, Row{Kind: e.Kind, Name: e.Name, Date: e.Date, Actual: ptr(e.Cents),
-				Diff: ptr(e.Cents), Status: StatusUnplanned, EntryID: e.ID})
+		case EntryCharge, EntryDeposit:
+			r := Row{Kind: e.Kind, Name: e.Name, Date: e.Date, Actual: ptr(e.Cents),
+				Diff: ptr(e.Cents), Status: StatusUnplanned, EntryID: e.ID, TxID: e.TxID}
+			if e.Kind == EntryDeposit {
+				r.Note = "money in"
+			}
+			extra.Rows = append(extra.Rows, r)
 		case EntryMove:
 			move.Rows = append(move.Rows, Row{Kind: e.Kind, Ref: e.Ref, Name: "Irregular fund to " + c.accountName(e.Ref),
 				Date: e.Date, Plan: ptr(e.Cents), Actual: ptr(e.Cents), Diff: ptr(0), Status: StatusOK, EntryID: e.ID})
@@ -617,7 +626,7 @@ func (c *calc) debts(first int64) []DebtView {
 		b := c.Balances[d.ID]
 		v := DebtView{ID: d.ID, Name: d.Name, Kind: d.Kind, Cents: b.Cents, Original: max(d.Original, b.Cents),
 			RateBP: d.RateBP, Payment: d.Payment, Extra: d.Extra, Target: len(order) > 0 && order[0] == d,
-			Payoff: payoff[d.ID], PaidOffOn: b.PaidOffOn, AsOf: b.AsOf, Stale: b.Cents > 0 && c.stale(d.ID)}
+			Payoff: payoff[d.ID], PaidOffOn: b.PaidOffOn, AsOf: b.AsOf, Stale: b.Cents > 0 && c.stale(d.ID), Bank: b.Bank}
 		if v.Original > 0 {
 			v.Pct = (v.Original - b.Cents) * 100 / v.Original
 		}
@@ -744,7 +753,7 @@ func (c *calc) payoffs(first int64) map[string]string {
 func (c *calc) funds() []FundView {
 	one := func(id, name, kind string, target int64, tracked bool) FundView {
 		b := c.Balances[id]
-		return FundView{ID: id, Name: name, Kind: kind, Cents: b.Cents, Target: target, Tracked: tracked, AsOf: b.AsOf, Stale: c.stale(id)}
+		return FundView{ID: id, Name: name, Kind: kind, Cents: b.Cents, Target: target, Tracked: tracked, AsOf: b.AsOf, Stale: c.stale(id), Bank: b.Bank}
 	}
 	out := []FundView{one(AccountEmergency, "Emergency", "", c.Plan.Emergency.Target, false),
 		one(AccountIrregular, "Irregular", "", c.Plan.Irregular.Target, false)}
@@ -765,7 +774,8 @@ func Compute(in Input) Summary {
 	}
 	s := Summary{Today: in.Today, Ready: ready, Next: next, Groups: c.groups(ready), Settle: c.settle(),
 		Debts: c.debts(first), Funds: c.funds(), BalancesAsOf: in.Balances[AccountBills].AsOf}
-	s.Period = Period{Start: c.from, Next: c.to, Following: c.after, Bills: c.bal(AccountBills)}
+	s.Period = Period{Start: c.from, Next: c.to, Following: c.after, Bills: c.bal(AccountBills),
+		Bank: in.Balances[AccountBills].Bank, Awaiting: in.Balances[AccountBills].Awaiting}
 	s.Period.HeldRent, _ = c.heldRent()
 	for i := range in.Entries {
 		if e := &in.Entries[i]; e.Kind == EntryExtra && e.Occ == c.from.Occ && e.Ref != AccountEmergency {
@@ -844,6 +854,8 @@ func Calendar(in Input, ym string) []Day {
 			out = append(out, Day{Date: e.Date, Type: "move", Name: "Extra to " + c.accountName(e.Ref), Cents: ptr(e.Cents), Note: "done"})
 		case EntryMove:
 			out = append(out, Day{Date: e.Date, Type: "move", Name: "Irregular fund to " + c.accountName(e.Ref), Cents: ptr(e.Cents), Note: "done"})
+		case EntryDeposit:
+			out = append(out, Day{Date: e.Date, Type: "in", Name: e.Name, Cents: ptr(e.Cents), Note: "not in the plan"})
 		case EntryCharge:
 			out = append(out, Day{Date: e.Date, Type: "bill", Name: e.Name, Cents: ptr(e.Cents), Note: "not in the plan"})
 		}
@@ -851,4 +863,16 @@ func Calendar(in Input, ym string) []Day {
 	out = slices.DeleteFunc(out, func(d Day) bool { return d.Date < from || d.Date >= before })
 	slices.SortStableFunc(out, func(a, b Day) int { return strings.Compare(a.Date, b.Date) })
 	return out
+}
+
+// OpenBills lists unpaid bills due within some days from today, overdue ones included,
+// and their total.
+func OpenBills(in Input, days int) ([]Row, int64) {
+	c := newCalc(in)
+	open := c.openBills(addDays(in.Today, days+1))
+	out := []Row{}
+	for _, u := range open {
+		out = append(out, c.row(u))
+	}
+	return out, total(open)
 }

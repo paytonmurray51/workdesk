@@ -159,6 +159,7 @@ export function PlanEditor({ board, onDone, onCancel }) {
               <Field label="Name"><TextInput value={x.name} onChange={(v) => edit('paychecks', x.id, { name: v })} /></Field>
               <Field label="Each payday"><MoneyInput value={x.cents} onChange={(v) => edit('paychecks', x.id, { cents: v })} /></Field>
               {removeBtn('paychecks', x)}
+              <div class="bank-name"><Field label="Bank name contains"><TextInput value={x.match || ''} required={false} minLength={3} placeholder="Optional" onChange={(v) => edit('paychecks', x.id, { match: v })} /></Field></div>
             </div>
           ))}
           <button type="button" class="btn" onClick={() => add('paychecks', { cents: 0 })}>+ Add a paycheck</button>
@@ -170,6 +171,7 @@ export function PlanEditor({ board, onDone, onCancel }) {
               <Field label="Name"><TextInput value={x.name} onChange={(v) => edit('transfers', x.id, { name: v })} /></Field>
               <Field label="Amount"><MoneyInput value={x.cents} onChange={(v) => edit('transfers', x.id, { cents: v })} /></Field>
               {x.kind === 'other' ? removeBtn('transfers', x) : <span />}
+              <div class="bank-name"><Field label="Bank name contains"><TextInput value={x.match || ''} required={false} minLength={3} placeholder="Optional" onChange={(v) => edit('transfers', x.id, { match: v })} /></Field></div>
             </div>
           ))}
           <button type="button" class="btn" onClick={() => add('transfers', { kind: 'other', cents: 0 })}>+ Add a transfer</button>
@@ -183,10 +185,14 @@ export function PlanEditor({ board, onDone, onCancel }) {
               <Field label="Amount"><MoneyInput value={b.cents} onChange={(v) => edit('bills', b.id, { cents: v })} /></Field>
               <Field label="Day"><DayInput value={b.day} onChange={(v) => edit('bills', b.id, { day: v })} /></Field>
               {removeBtn('bills', b)}
+              <div class="bank-name"><Field label="Bank name contains"><TextInput value={b.match || ''} required={false} minLength={3} placeholder="Optional" onChange={(v) => edit('bills', b.id, { match: v })} /></Field></div>
             </div>
           ))}
           <button type="button" class="btn" onClick={() => add('bills', { cents: 0, day: 1 })}>+ Add a bill</button>
-          <p class="small muted">Include debt payments here, then link each one to its debt.</p>
+          <p class="small muted">
+            Include debt payments here, then link each one to its debt. When a bank is linked, “Bank name contains” is the text that
+            identifies the payment, so it’s marked paid by itself.
+          </p>
         </Tile>
 
         <Tile id="pl-debts" title="Debts" chip={`${plan.debts.length}`}>
@@ -261,6 +267,7 @@ export function PlanEditor({ board, onDone, onCancel }) {
             <Field label="Amount, 0 for none"><MoneyInput value={plan.rent.cents} onChange={(v) => sub('rent', { cents: v })} /></Field>
             <Field label="Expected day"><DayInput value={plan.rent.day} onChange={(v) => sub('rent', { day: v })} /></Field>
             <Field label="Held for"><Select value={plan.rent.bill_id} options={[['', 'Pick a bill'], ...billOptions.slice(1)]} onChange={(v) => sub('rent', { bill_id: v })} /></Field>
+            <Field label="Bank name contains"><TextInput value={plan.rent.match || ''} required={false} minLength={3} placeholder="Optional" onChange={(v) => sub('rent', { match: v })} /></Field>
           </div>
           <p class="small muted">Counted only after it arrives, then held until that bill is paid.</p>
         </Tile>

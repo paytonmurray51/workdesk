@@ -62,12 +62,14 @@ type Paydays struct {
 }
 
 // Since on paychecks, transfers and bills is the first day an item counts, so adding one
-// later doesn't make earlier months look unpaid. The server sets it.
+// later doesn't make earlier months look unpaid. The server sets it. Match is text in the
+// bank's transaction name that identifies the item.
 type Paycheck struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Cents int64  `json:"cents"`
 	Since string `json:"since"`
+	Match string `json:"match,omitempty"`
 }
 
 type Transfer struct {
@@ -76,6 +78,7 @@ type Transfer struct {
 	Kind  string `json:"kind"`
 	Cents int64  `json:"cents"`
 	Since string `json:"since"`
+	Match string `json:"match,omitempty"`
 }
 
 // Rent is income held for one bill (the mortgage). Zero cents turns it off.
@@ -83,6 +86,7 @@ type Rent struct {
 	Cents  int64  `json:"cents"`
 	Day    int    `json:"day"`
 	BillID string `json:"bill_id"`
+	Match  string `json:"match,omitempty"`
 }
 
 type Bill struct {
@@ -91,6 +95,7 @@ type Bill struct {
 	Cents int64  `json:"cents"`
 	Day   int    `json:"day"`
 	Since string `json:"since"`
+	Match string `json:"match,omitempty"`
 }
 
 type Debt struct {
@@ -199,6 +204,12 @@ func Prepare(p Plan, prev *Plan, today string) (Plan, error) {
 			fail("%s must be between 0 and 100,000,000", what)
 		}
 	}
+	match := func(name string, m *string) {
+		*m = strings.TrimSpace(*m)
+		if n := len(*m); n > 80 || n > 0 && n < 3 {
+			fail("the bank name for %s must be 3 to 80 characters", name)
+		}
+	}
 	seen := map[string]bool{}
 	item := func(group, id string, name *string) {
 		*name = strings.TrimSpace(*name)
@@ -234,12 +245,14 @@ func Prepare(p Plan, prev *Plan, today string) (Plan, error) {
 		item("paycheck", x.ID, &x.Name)
 		money(x.Name, x.Cents)
 		x.Since = stamp("pay/" + x.ID)
+		match(x.Name, &x.Match)
 	}
 	for i := range p.Transfers {
 		x := &p.Transfers[i]
 		item("transfer", x.ID, &x.Name)
 		money(x.Name, x.Cents)
 		x.Since = stamp("move/" + x.ID)
+		match(x.Name, &x.Match)
 		switch x.Kind {
 		case KindOther:
 		case KindSpending, KindIrregular, KindGiving:
@@ -259,8 +272,10 @@ func Prepare(p Plan, prev *Plan, today string) (Plan, error) {
 			fail("%s needs a due day between 1 and 31", x.Name)
 		}
 		x.Since = stamp("bill/" + x.ID)
+		match(x.Name, &x.Match)
 	}
 	money("rental income", p.Rent.Cents)
+	match("rental income", &p.Rent.Match)
 	if p.Rent.Cents > 0 {
 		if p.Rent.Day < 1 || p.Rent.Day > 31 {
 			fail("rental income needs a day between 1 and 31")
@@ -324,6 +339,66 @@ func Prepare(p Plan, prev *Plan, today string) (Plan, error) {
 		fail("the share for the next debt must be between 0 and 100%%")
 	}
 	return p, err
+}
+
+// SetMatch sets the bank text for a paycheck, rent, transfer or bill, and reports whether
+// the plan has that item.
+func (p *Plan) SetMatch(kind, ref, text string) bool {
+	switch kind {
+	case EntryPaycheck:
+		for i := range p.Paychecks {
+			if p.Paychecks[i].ID == ref {
+				p.Paychecks[i].Match = text
+				return true
+			}
+		}
+	case EntryTransfer:
+		for i := range p.Transfers {
+			if p.Transfers[i].ID == ref {
+				p.Transfers[i].Match = text
+				return true
+			}
+		}
+	case EntryBill:
+		if b := p.bill(ref); b != nil {
+			b.Match = text
+			return true
+		}
+	case EntryRent:
+		p.Rent.Match = text
+		return p.Rent.Cents > 0
+	}
+	return false
+}
+
+// Removed names what next would drop from p.
+func (p *Plan) Removed(next *Plan) []string {
+	keep := map[string]bool{}
+	list := func(q *Plan, f func(key, name string)) {
+		for _, x := range q.Paychecks {
+			f("paycheck/"+x.ID, x.Name)
+		}
+		for _, x := range q.Transfers {
+			f("transfer/"+x.ID, x.Name)
+		}
+		for _, x := range q.Bills {
+			f("bill/"+x.ID, x.Name)
+		}
+		for _, x := range q.Debts {
+			f("account/"+x.ID, x.Name)
+		}
+		for _, x := range q.Funds {
+			f("account/"+x.ID, x.Name)
+		}
+	}
+	list(next, func(key, _ string) { keep[key] = true })
+	var out []string
+	list(p, func(key, name string) {
+		if !keep[key] {
+			out = append(out, name)
+		}
+	})
+	return out
 }
 
 // HasAccount reports whether id is a balance the plan tracks.

@@ -55,6 +55,20 @@ export function FinanceBoard({ board, hello, onPlan }) {
   const mark = (row) => setDialog(<MarkDialog board={board} row={row} today={today} onSave={save} onClose={() => setDialog(null)} />);
   const enter = () => setDialog(<BalancesDialog board={board} s={s} onSave={save} onClose={() => setDialog(null)} />);
   const update = (acct) => setDialog(<UpdateDialog board={board} acct={acct} onSave={save} onClose={() => setDialog(null)} />);
+  const match = (row) => setDialog(<MatchDialog board={board} row={row} onSave={save} onClose={() => setDialog(null)} />);
+  const syncNow = async () => {
+    try {
+      setData(await api.syncFinance(board.id));
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  const running = data?.sync.running;
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(load, 2000);
+    return () => clearInterval(t);
+  }, [running, load]);
   const charge = () => setDialog(<ChargeDialog board={board} today={today} onSave={save} onClose={() => setDialog(null)} />);
 
   return (
@@ -77,17 +91,27 @@ export function FinanceBoard({ board, hello, onPlan }) {
       ) : (
         <>
           <div class="fin-bar">
-            <span class="muted grow">
-              {s.balances_as_of ? `Balances entered by hand · Bills ${short(s.balances_as_of)}` : 'No balances entered yet'}
+            <span class="muted grow" role="status">
+              {data.sync.banks.length > 0
+                ? running ? 'Syncing. You’re seeing the last saved numbers.' : `Last sync: ${when(data.sync.synced_at)}`
+                : s.balances_as_of ? `Balances entered by hand · Bills ${short(s.balances_as_of)}` : 'No balances entered yet'}
             </span>
             <button type="button" class="btn ghost" onClick={onPlan}>Edit plan</button>
-            <button type="button" class="btn primary" onClick={enter}>Enter balances</button>
+            {data.sync.banks.length > 0 ? (
+              <>
+                <button type="button" class="btn" onClick={enter}>Enter balances</button>
+                <SyncButton sync={data.sync} onSync={syncNow} onReady={load} />
+              </>
+            ) : (
+              <button type="button" class="btn primary" onClick={enter}>Enter balances</button>
+            )}
           </div>
+          <BankBanners sync={data.sync} />
           <Banners s={s} onReview={enter} onMove={() => mark({ kind: 'move', ref: s.suggest.ref, occ: '', name: `Irregular fund to ${s.suggest.name}`, plan_cents: s.suggest.cents })} />
           <div class="tiles grid">
             <PaydayTile s={s} onSent={mark} />
             <PeriodTile s={s} />
-            <GoalTile s={s} onMark={mark} onUndo={undo} onCharge={charge} />
+            <GoalTile s={s} onMark={mark} onUndo={undo} onCharge={charge} onMatch={match} />
             <FundsTile s={s} onUpdate={update} onPlan={onPlan} />
             <CalendarTile board={board} s={s} />
             <DebtsTile s={s} onUpdate={update} onPlan={onPlan} />
@@ -105,6 +129,65 @@ function Banner({ tone, children, action }) {
       <p>{children}</p>
       {action}
     </div>
+  );
+}
+
+const when = (ts) => {
+  if (!ts) return 'not yet';
+  const d = new Date(ts);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? `today, ${time}`
+    : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+};
+
+// Counts down the wait between syncs. The server enforces it too.
+function SyncButton({ sync, onSync, onReady }) {
+  const [left, setLeft] = useState(sync.wait_seconds);
+  useEffect(() => {
+    setLeft(sync.wait_seconds);
+    if (!sync.wait_seconds) return;
+    const end = Date.now() + sync.wait_seconds * 1000;
+    const t = setInterval(() => {
+      const n = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setLeft(n);
+      if (n === 0) {
+        clearInterval(t);
+        onReady();
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [sync]);
+  const text = sync.running ? 'Syncing…' : left > 0 ? `Sync again in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Sync now';
+  return <button type="button" class="btn primary num" disabled={sync.running || left > 0 || !sync.enabled} onClick={onSync}>{text}</button>;
+}
+
+function BankBanners({ sync }) {
+  const since = (b) => (b.synced_at ? ` Its balances are from ${when(b.synced_at)}.` : '');
+  const relink = (b) => <a class="btn primary" href={`/finance/link?item=${b.id}`}>Sign in again</a>;
+  return (
+    <>
+      {sync.problem && <Banner tone="bad"><strong>Bank sync is off.</strong> {sync.problem}.</Banner>}
+      {!sync.enabled && !sync.problem && sync.banks.length > 0 && (
+        <Banner tone="bad"><strong>Bank sync is off.</strong> The Plaid settings are missing from .env, so bank balances don’t update.</Banner>
+      )}
+      {sync.enabled && sync.sandbox && sync.banks.length > 0 && (
+        <Banner tone="info"><strong>Test bank linked.</strong> These bank numbers are made up. Unlink it in Settings before you rely on this page.</Banner>
+      )}
+      {sync.enabled && sync.banks.map((b) =>
+        b.state === 'login' ? (
+          <Banner key={b.id} tone="warnb" action={relink(b)}><strong>{b.name} needs you to sign in again.</strong>{since(b)}</Banner>
+        ) : b.state === 'failed' ? (
+          <Banner key={b.id} tone="bad">
+            <strong>{b.name} didn’t sync.</strong>{since(b)} Workdesk tries again every hour. <span class="small muted">({b.error})</span>
+          </Banner>
+        ) : b.state === 'expiring' ? (
+          <Banner key={b.id} tone="info" action={relink(b)}><strong>{b.name} access ends {longDate(b.expires.slice(0, 10))}.</strong> Sign in again to keep it.</Banner>
+        ) : b.state === 'other' ? (
+          <Banner key={b.id} tone="bad"><strong>{b.name} is from another Plaid environment</strong> and no longer syncs. Unlink it in Settings.</Banner>
+        ) : null
+      )}
+    </>
   );
 }
 
@@ -233,7 +316,9 @@ function PeriodTile({ s }) {
         <div><dt>Extra debt sent so far</dt><dd class="num">{fmt(p.extra_sent_cents)}</dd></div>
         <div>
           <dt>Bills balance</dt>
-          <dd class="num">{fmt(p.bills_cents)}{p.held_rent_cents > 0 && <small>{fmt(p.held_rent_cents)} is held rent</small>}</dd>
+          <dd class="num">{fmt(p.bills_cents)}{p.bank && <small>from {p.bank}</small>}
+            {p.awaiting_cents !== 0 && <small>includes {fmt(p.awaiting_cents)} you marked done that the bank doesn’t show yet</small>}
+            {p.held_rent_cents > 0 && <small>{fmt(p.held_rent_cents)} is held rent</small>}</dd>
         </div>
         <div>
           <dt>Lowest projected balance</dt>
@@ -253,7 +338,7 @@ function PeriodTile({ s }) {
 const STATUS = { ok: 'on plan', over: 'over plan', under: 'under plan', missing: 'missing', due: 'due', upcoming: 'upcoming', unplanned: 'unplanned' };
 const ACTION = { paycheck: 'Mark received', rent: 'Mark received', bill: 'Mark paid', transfer: 'Mark done', extra: 'Mark sent' };
 
-function GoalTile({ s, onMark, onUndo, onCharge }) {
+function GoalTile({ s, onMark, onUndo, onCharge, onMatch }) {
   const rows = s.groups.flatMap((g) => g.rows);
   const count = (k) => rows.filter((r) => r.status === k).length;
   return (
@@ -285,7 +370,10 @@ function GoalTile({ s, onMark, onUndo, onCharge }) {
                   <span>{r.name}</span>
                   <span class="small muted">{short(r.date)}{r.note ? ` · ${r.note}` : ''}</span>
                   {r.status !== 'ok' && <span class={`chip st-${r.status}`}>{STATUS[r.status]}</span>}
-                  {r.entry_id ? (
+                  {r.tx_id ? (
+                    <button type="button" class={'btn' + (r.status === 'unplanned' ? '' : ' ghost')} onClick={() => onMatch(r)}
+                      aria-label={`${r.status === 'unplanned' ? 'Match' : 'Change match'}: ${r.name}`}>{r.status === 'unplanned' ? 'Match' : 'Change'}</button>
+                  ) : r.entry_id ? (
                     <button type="button" class="btn ghost" onClick={() => onUndo(r)} aria-label={`Undo ${r.name}`}>Undo</button>
                   ) : (
                     <button type="button" class="btn" onClick={() => onMark(r)} aria-label={`${ACTION[r.kind]}: ${r.name}`}>{ACTION[r.kind]}</button>
@@ -308,6 +396,7 @@ function GoalTile({ s, onMark, onUndo, onCharge }) {
 }
 
 function AsOf({ v, onUpdate }) {
+  if (v.bank) return <p class={'small note ' + (v.stale ? 'warn-text' : 'muted')}>{v.stale ? '⚠ ' : ''}From {v.bank}, {short(v.as_of)}</p>;
   return (
     <div class="between note as-of">
       <span class={'small ' + (v.stale ? 'warn-text' : 'muted')}>
@@ -502,7 +591,9 @@ function DebtsTile({ s, onUpdate, onPlan }) {
         {!paid && d.bill && (
           <p class="small muted note">
             Paid by <strong>{d.bill.name}</strong>{d.bill.due ? ` · next ${short(d.bill.due)}` : ''}.{' '}
-            {!d.bill.auto
+            {d.bank
+              ? ''
+              : !d.bill.auto
               ? 'The balance changes only when you update it.'
               : d.bill.principal_cents >= 0
                 ? `Marking it paid lowers the balance by about ${fmt(d.bill.principal_cents)}.`
@@ -591,6 +682,69 @@ function MarkDialog({ board, row, today, onSave, onClose }) {
   );
 }
 
+const MONEY_IN = ['paycheck', 'rent', 'deposit'];
+
+// Says what a bank transaction was. The server finds the right month or payday.
+function MatchDialog({ board, row, onSave, onClose }) {
+  const [plan, setPlan] = useState(null);
+  const [bankName, setBankName] = useState('');
+  const [pick, setPick] = useState(['charge', 'deposit'].includes(row.kind) ? '' : `${row.kind}|${row.ref}`);
+  const [remember, setRemember] = useState(false);
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    Promise.all([api.financePlan(board.id), api.financeTxns(board.id)]).then(([p, ts]) => {
+      const name = ts.find((t) => t.id === row.tx_id)?.name || row.name;
+      setPlan(p.plan);
+      setBankName(name);
+      // Stop at the first number: banks often change those every time.
+      const start = name.split(/\d/)[0].replace(/[\s#*:-]+$/, '').trim();
+      setText((start.length >= 3 ? start : name).slice(0, 80));
+    }, (e) => setErr(e.message));
+  }, []);
+  const income = MONEY_IN.includes(row.kind);
+  const oneOff = income ? 'deposit|' : 'charge|';
+  const groups = !plan ? [] : income
+    ? [['Money in', [...plan.paychecks.map((x) => [`paycheck|${x.id}`, x.name]), ...(plan.rent.cents ? [['rent|', 'Rental income']] : [])]]]
+    : [
+        ['Bills', plan.bills.map((x) => [`bill|${x.id}`, x.name])],
+        ['Transfers', plan.transfers.map((x) => [`transfer|${x.id}`, x.name])],
+        ['Extra payments', [...plan.debts.map((x) => [`extra|${x.id}`, `Extra to ${x.name}`]), ['extra|emergency', 'Extra to Emergency fund']]],
+      ];
+  const [kind, ref] = pick.split('|');
+  const canRemember = ['paycheck', 'rent', 'bill', 'transfer'].includes(kind) || (kind === 'extra' && !!plan?.debts.find((d) => d.id === ref)?.bill_id);
+  const submit = () => onSave(api.matchFinanceTxn(board.id, row.tx_id, { kind, ref, remember: canRemember && remember ? text.trim() : '' }));
+  return (
+    <Dialog title={`Match “${row.name}”`} submit="Save" onSubmit={submit} onClose={onClose}>
+      <p class="muted flat">{fmt(row.actual_cents)} {income ? 'in' : 'out'} on {short(row.date)}{bankName && bankName !== row.name ? ` · ${bankName}` : ''}</p>
+      {err && <p class="error small" role="alert">{err}</p>}
+      <Field label="What was it?">
+        <select class="inp" required value={pick} onChange={(e) => setPick(e.currentTarget.value)}>
+          <option value="">{plan ? 'Choose' : 'Loading…'}</option>
+          {groups.map(([label, opts]) => opts.length > 0 && (
+            <optgroup label={label}>{opts.map(([v, l]) => <option value={v} selected={v === pick}>{l}</option>)}</optgroup>
+          ))}
+          <optgroup label="Not in the plan">
+            <option value={oneOff}>A one-off</option>
+            <option value="ignore|">Don’t show it</option>
+          </optgroup>
+        </select>
+      </Field>
+      {canRemember && (
+        <label class="check">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.currentTarget.checked)} />
+          <span>Always match transactions like this</span>
+        </label>
+      )}
+      {canRemember && remember && (
+        <Field label="Bank name contains">
+          <input class="inp" type="text" required minLength={3} maxLength={80} value={text} onInput={(e) => setText(e.currentTarget.value)} />
+        </Field>
+      )}
+    </Dialog>
+  );
+}
+
 function ChargeDialog({ board, today, onSave, onClose }) {
   const [name, setName] = useState('');
   const [cents, setCents] = useState(null);
@@ -628,18 +782,21 @@ function BalancesDialog({ board, s, onSave, onClose }) {
   const [bills, setBills] = useState(s.period.bills_cents);
   const [changed, setChanged] = useState({});
   const [ticked, setTicked] = useState(() => s.settle.map((r) => r.date <= s.today && (r.kind === 'bill' || r.kind === 'transfer')));
-  const accounts = [...s.funds, ...s.debts];
+  const accounts = [...s.funds, ...s.debts].filter((a) => !a.bank);
+  const linked = s.period.bank;
   const submit = () =>
     onSave(
       api.financeBalances(
         board.id,
-        { ...changed, bills },
+        linked ? changed : { ...changed, bills },
         s.settle.filter((_, i) => ticked[i]).map((r) => ({ kind: r.kind, ref: r.ref, occ: r.occ, date: r.date > s.today ? s.today : r.date, cents: r.plan_cents }))
       )
     );
   return (
-    <Dialog title="Enter balances" submit="Save balances" onSubmit={submit} onClose={onClose}>
-      <Field label="Bills account today"><MoneyInput value={bills} allowNegative onChange={setBills} /></Field>
+    <Dialog title={linked ? 'Review' : 'Enter balances'} submit="Save" onSubmit={submit} onClose={onClose}>
+      {linked
+        ? <p class="muted flat">Your Bills balance, {fmt(bills)}, comes from {linked}.</p>
+        : <Field label="Bills account today"><MoneyInput value={bills} allowNegative onChange={setBills} /></Field>}
       {s.settle.length > 0 && (
         <fieldset class="settle">
           <legend>Already in that Bills balance?</legend>

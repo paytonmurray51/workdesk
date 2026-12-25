@@ -11,6 +11,7 @@ const (
 	EntryExtra    = "extra"    // ref: debt id or "emergency", occ: payday
 	EntryMove     = "move"     // Irregular fund to a debt; ref: debt id
 	EntryCharge   = "charge"   // an unplanned charge; name says what
+	EntryDeposit  = "deposit"  // unplanned money in; name says what
 )
 
 // Entry records one bill paid, paycheck received, transfer made and so on.
@@ -23,13 +24,21 @@ type Entry struct {
 	Date    string `json:"date"`
 	Cents   int64  `json:"cents"`
 	Planned int64  `json:"planned_cents"`
+	// TxID is the bank transaction behind the entry, and Auto means the match made it.
+	// Both are set by the server.
+	TxID int64 `json:"tx_id"`
+	Auto bool  `json:"auto"`
 }
 
-// Balance is an account's current balance. AsOf is when it was last entered.
+// Balance is an account's current balance. AsOf is when it was last entered or synced.
+// Bank names the linked bank, if any; Awaiting is the part of Cents that was marked done
+// by hand and that the bank doesn't show yet.
 type Balance struct {
 	Cents     int64  `json:"cents"`
 	AsOf      string `json:"as_of"`
 	PaidOffOn string `json:"paid_off_on"`
+	Bank      string `json:"bank"`
+	Awaiting  int64  `json:"awaiting_cents"`
 }
 
 // Once reports whether only one entry may exist per item and occurrence.
@@ -68,9 +77,9 @@ func (e *Entry) Check(p *Plan) error {
 		ok, payday = e.Ref == AccountEmergency || p.debt(e.Ref) != nil, true
 	case EntryMove:
 		ok = p.debt(e.Ref) != nil && e.Occ == ""
-	case EntryCharge:
+	case EntryCharge, EntryDeposit:
 		if e.Name == "" {
-			return errors.New("an unplanned charge needs a name")
+			return errors.New("an unplanned charge or deposit needs a name")
 		}
 		ok = e.Ref == "" && e.Occ == ""
 	default:
@@ -97,7 +106,7 @@ func Effects(p *Plan, bal map[string]Balance, e *Entry) map[string]int64 {
 		}
 	}
 	switch e.Kind {
-	case EntryPaycheck, EntryRent:
+	case EntryPaycheck, EntryRent, EntryDeposit:
 		out[AccountBills] = e.Cents
 	case EntryCharge:
 		out[AccountBills] = -e.Cents

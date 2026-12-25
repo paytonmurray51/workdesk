@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link a bank · Workdesk</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;background:#13201a;color:#e8efe6;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box}
+main{max-width:28rem}
+a,button{display:inline-flex;align-items:center;min-height:44px;font:inherit;color:#9fd3a8}
+button{padding:0 18px;margin-right:12px;border:0;border-radius:12px;background:#9fd3a8;color:#13201a;font-weight:600;cursor:pointer}
+@media(prefers-color-scheme:light){body{background:#f4f1e6;color:#20301f}a{color:#2c6b3f}button{background:#2c6b3f;color:#fff}}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Link a bank</h1>
+<p id="msg" role="status">Opening your bank’s sign-in…</p>
+<p>You sign in with your bank through Plaid. Workdesk never sees your password and can only read balances and transactions.</p>
+<p><button id="again" type="button" hidden>Try again</button><a href="/#settings">Back to settings</a></p>
+</main>
+<script nonce="{{.Nonce}}" src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script nonce="{{.Nonce}}">
+(() => {
+  const base = '/api/boards/{{.Board}}/finance/link';
+  const q = new URLSearchParams(location.search);
+  const returning = q.has('oauth_state_id');
+  const msg = document.getElementById('msg');
+  const again = document.getElementById('again');
+  const say = (text) => { msg.textContent = text; };
+  const stop = (text) => { say(text); again.hidden = false; };
+  again.onclick = () => {
+    // A finished return address can't be used twice, so start over without it.
+    if (returning) location.href = '/#settings';
+    else location.reload();
+  };
+  async function post(path, body) {
+    const res = await fetch(base + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong');
+    return data;
+  }
+  async function start() {
+    const s = await post('', returning ? { resume: true } : { item: Number(q.get('item')) || 0, accounts: q.has('accounts') });
+    if (s.item) document.getElementById('title').textContent = 'Sign in to your bank again';
+    if (!window.Plaid) throw new Error('Plaid’s page didn’t load. Turn off content blockers for this page and try again.');
+    const opts = {
+      token: s.token,
+      onSuccess: async (publicToken, meta) => {
+        say('Saving…');
+        try {
+          await post('/done', s.item ? { item: s.item } : { public_token: publicToken, institution: (meta.institution && meta.institution.name) || '' });
+          location.replace('/#settings');
+        } catch (e) { stop(e.message); }
+      },
+      onExit: (err) => stop(err ? 'Your bank wasn’t linked (' + (err.error_code || 'unknown error') + ').' : 'Closed before finishing. Nothing was linked.'),
+    };
+    if (returning) opts.receivedRedirectUri = location.href;
+    window.Plaid.create(opts).open();
+  }
+  start().catch((e) => stop(e.message));
+})();
+</script>
+</body>
+</html>

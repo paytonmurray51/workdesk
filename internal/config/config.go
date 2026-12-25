@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"github.com/paytonmurray51/workdesk/internal/plaid"
 )
 
 type Config struct {
@@ -22,6 +24,8 @@ type Config struct {
 	FeedbackRepo  string
 	FeedbackToken string
 	GitHubAPI     string
+	// Plaid links banks to the Finance board, read-only. Optional.
+	Plaid plaid.Settings
 }
 
 func FromEnv() (*Config, error) {
@@ -36,6 +40,8 @@ func FromEnv() (*Config, error) {
 		FeedbackRepo:       getenv("WORKDESK_FEEDBACK_REPO", "paytonmurray51/workdesk"),
 		FeedbackToken:      os.Getenv("WORKDESK_FEEDBACK_GITHUB_TOKEN"),
 		GitHubAPI:          "https://api.github.com",
+		Plaid: plaid.NewSettings(getenv("PLAID_ENV", "sandbox"), os.Getenv("PLAID_CLIENT_ID"), os.Getenv("PLAID_SECRET"),
+			os.Getenv("WORKDESK_FINANCE_KEY")),
 	}
 	var errs []error
 	if _, err := url.ParseRequestURI(c.BaseURL); err != nil {

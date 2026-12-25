@@ -69,9 +69,9 @@ func full() (Plan, map[string]Balance) {
 	p.Paydays.Second = SecondLastBusinessDay // as in the mockup
 	p.Start = "2026-12-15"
 	st := p.Start
-	p.Paychecks = []Paycheck{{"p1", "Paycheck 1", 2600_00, st}, {"p2", "Paycheck 2", 1600_00, st}}
-	p.Transfers = []Transfer{{"spending", "Spending", KindSpending, 900_00, st},
-		{"irregular", "Irregular fund", KindIrregular, 250_00, st}, {"giving", "Giving", KindGiving, 420_00, st}}
+	p.Paychecks = []Paycheck{{"p1", "Paycheck 1", 2600_00, st, ""}, {"p2", "Paycheck 2", 1600_00, st, ""}}
+	p.Transfers = []Transfer{{"spending", "Spending", KindSpending, 900_00, st, ""},
+		{"irregular", "Irregular fund", KindIrregular, 250_00, st, ""}, {"giving", "Giving", KindGiving, 420_00, st, ""}}
 	for _, b := range []struct {
 		id    string
 		day   int

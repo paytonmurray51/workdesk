@@ -8,7 +8,8 @@ import (
 	"github.com/paytonmurray51/workdesk/internal/db"
 )
 
-// RunJobs runs background work until ctx ends: today it's the midnight carry-over.
+// RunJobs runs background work until ctx ends: the midnight carry-over and the
+// daily bank sync.
 func (s *Server) RunJobs(ctx context.Context) {
 	s.rollOver(ctx, time.Now())
 	t := time.NewTicker(time.Minute)
@@ -19,6 +20,7 @@ func (s *Server) RunJobs(ctx context.Context) {
 			return
 		case now := <-t.C:
 			s.rollOver(ctx, now)
+			s.bankJob(ctx)
 		}
 	}
 }

@@ -65,6 +65,9 @@ the "Chosen direction · Option C, outdoors" artboards in the Workdesk design ca
 - `finance_plans` (board, plan JSON, version), `finance_balances` (board, account, cents, as_of,
   paid_off_on), `finance_entries` (what happened: paychecks, rent, bills, transfers, extra
   payments, unplanned charges, with the balance changes each one made so it can be undone)
+- `finance_items` (linked banks: encrypted access token, sync cursor, status), `finance_accounts`
+  (balances, and which plan account each feeds), `finance_transactions` (and the entry each
+  became)
 
 ## API (REST, bearer token or session cookie)
 
@@ -99,7 +102,13 @@ POST   /api/boards/{board}/finance/preview       {plan}; next payday with an uns
 POST   /api/boards/{board}/finance/balances      {balances: {account: cents}, settled: [entries]}
 POST   /api/boards/{board}/finance/entries       {entries, adjust}; adjust also moves balances
 DELETE /api/boards/{board}/finance/entries/{id}  undo
+GET    /api/boards/{board}/finance/transactions?from&to
+POST   /api/boards/{board}/finance/transactions/{id}/match  {kind, ref, remember}
+POST   /api/boards/{board}/finance/sync          runs in the background; 5-minute wait
 # session only (Settings UI)
+GET      /api/boards/{board}/finance/banks       DELETE .../finance/banks/{id}
+POST     /api/boards/{board}/finance/link        and .../link/done (used by the /finance/link page)
+PUT      /api/boards/{board}/finance/accounts/{id}  {role}
 GET|POST /api/boards/{board}/tokens   DELETE /api/tokens/{id}
 GET      /api/connections             DELETE /api/connections/{id}
 ```
@@ -123,6 +132,13 @@ resource_metadata=…` so connectors discover OAuth. Sample routine prompt:
 [docs/routines/morning-brief.md](routines/morning-brief.md).
 
 `clear_board` always refuses the Finance board.
+
+Finance tools are listed only for connections granted the Finance board. Read:
+`finance_summary`, `finance_next_payday`, `finance_goal_vs_actual`, `finance_upcoming_bills`,
+`finance_transactions`, `finance_debts`, `finance_funds`, `finance_get_plan`. Sync:
+`finance_sync`. Write (labelled as such): `finance_update_plan` (needs the current version and
+refuses to drop items unless told to) and `finance_set_balances`. No tool can link, unlink or
+map a bank.
 
 ## Finance board
 
@@ -148,13 +164,39 @@ All rules are in `internal/finance`, a pure package with tests. Nothing is estim
 - **Access:** connections and tokens list their boards by id, so existing ones don't get
   Finance, and the consent page leaves it unticked.
 
-Phases: 1. board, plan editor and rules, with balances entered by hand (**built 2026-12-24**);
-2. MCP tools; 3. Plaid (read-only) and Sync now, including matching transactions to bills.
+### Bank sync (Plaid, optional)
+
+- **Read-only.** The only product requested is `transactions`. Endpoints used: link/token/create,
+  public_token/exchange, accounts/get, transactions/sync, item/get, item/remove. The paid refresh
+  and real-time balance endpoints are not used, so data is as fresh as Plaid's own updates.
+- **Off until configured** in `.env` (`PLAID_ENV`, `PLAID_CLIENT_ID`, `PLAID_SECRET`,
+  `WORKDESK_FINANCE_KEY`). A wrong setting turns it off with a message; the app still runs.
+- **Tokens** are encrypted with AES-256-GCM. Logs hold only row ids and Plaid error codes.
+- **Linking** happens on `/finance/link`, the only page whose CSP allows Plaid's script. It's
+  also the redirect URI for banks that sign in on their own site.
+- **When:** daily after 6:00 board time, hourly after a failure, daily while a bank needs signing
+  in again. "Sync now" waits 5 minutes between syncs, enforced by the server.
+- **Balances:** Bills uses the available balance (pending charges already out); other accounts use
+  the current one. Linked balances can't be typed over. Something marked done by hand counts
+  against the bank's balance until the bank shows it, for up to 7 days.
+- **Matching** (`internal/finance/match.go`), for the Bills account from the plan's start date:
+  a hand-made entry with the same amount; then the item whose "bank name contains" text appears;
+  then the only open item with that exact amount; else unplanned. On a bill that pays a debt, a
+  second or much larger payment is an extra payment. A choice made by a person is kept.
+- **Pending charges** that post keep their row through `pending_transaction_id`, so nothing is
+  counted twice.
+- **Environments don't mix:** sandbox banks must be unlinked before linking real ones, and
+  unlinking a sandbox bank removes its data. Unlinking a real one keeps the history and the last
+  balances. The trial allows 10 production connections in total, including unlinked ones.
+
+Phases: 1. board, plan editor and rules, with balances entered by hand; 2. MCP tools; 3. Plaid
+and Sync now. **All built 2026-12-24.**
 
 ## Background jobs (inside the binary)
 
 - Midnight per board timezone: move unchecked Today items to the next day (skip weekends on
   boards marked work-days-only), increment `carried_days`.
+- Daily after 6:00: sync linked banks (see [Bank sync](#bank-sync-plaid-optional)).
 - Not built yet: nightly SQLite backup to `/var/lib/workdesk/backups` (keep 14).
 
 ## Deploy on Proxmox

@@ -22,6 +22,10 @@ func (s *Server) financeRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/boards/{board}/finance/balances", s.finance(s.postFinanceBalances))
 	mux.Handle("POST /api/boards/{board}/finance/entries", s.finance(s.postFinanceEntries))
 	mux.Handle("DELETE /api/boards/{board}/finance/entries/{id}", s.finance(s.deleteFinanceEntry))
+	mux.Handle("GET /api/boards/{board}/finance/transactions", s.finance(s.getFinanceTxns))
+	mux.Handle("POST /api/boards/{board}/finance/transactions/{id}/match", s.finance(s.postFinanceMatch))
+	mux.Handle("POST /api/boards/{board}/finance/sync", s.finance(s.postFinanceSync))
+	s.bankRoutes(mux)
 }
 
 type financeHandler func(http.ResponseWriter, *http.Request, *db.Board)
@@ -72,6 +76,7 @@ func (s *Server) financeInput(w http.ResponseWriter, r *http.Request, b *db.Boar
 type financeOut struct {
 	HasPlan bool             `json:"has_plan"`
 	Summary *finance.Summary `json:"summary"`
+	Sync    *syncStatus      `json:"sync"`
 }
 
 func (s *Server) getFinance(w http.ResponseWriter, r *http.Request, b *db.Board) {
@@ -80,6 +85,11 @@ func (s *Server) getFinance(w http.ResponseWriter, r *http.Request, b *db.Board)
 		return
 	}
 	out := financeOut{HasPlan: version > 0}
+	var err error
+	if out.Sync, err = s.syncStatus(r.Context(), b); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
 	if out.HasPlan {
 		sum := finance.Compute(in)
 		out.Summary = &sum
@@ -191,7 +201,7 @@ func (s *Server) postFinanceEntries(w http.ResponseWriter, r *http.Request, b *d
 		writeErr(w, http.StatusBadRequest, "send 1-100 entries")
 		return
 	}
-	err := s.store.AddFinanceEntries(r.Context(), b.ID, in.Entries, in.Adjust == nil || *in.Adjust)
+	err := s.store.AddFinanceEntries(r.Context(), b.ID, in.Entries, in.Adjust == nil || *in.Adjust, s.boardToday(b))
 	if errors.Is(err, db.ErrConflict) {
 		writeErr(w, http.StatusConflict, "that's already recorded")
 		return
@@ -209,7 +219,57 @@ func (s *Server) deleteFinanceEntry(w http.ResponseWriter, r *http.Request, b *d
 		return
 	}
 	if err := s.store.DeleteFinanceEntry(r.Context(), b.ID, id); err != nil {
+		writeFinanceErr(w, err)
+		return
+	}
+	s.getFinance(w, r, b)
+}
+
+// getFinanceTxns lists bank transactions, by default the last 60 days.
+func (s *Server) getFinanceTxns(w http.ResponseWriter, r *http.Request, b *db.Board) {
+	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+	if from == "" {
+		from = s.now().AddDate(0, 0, -60).Format("2006-01-02")
+	}
+	if to == "" {
+		to = "9999-12-31"
+	}
+	if !db.ValidDate(from) || !db.ValidDate(to) {
+		writeErr(w, http.StatusBadRequest, "from and to must be YYYY-MM-DD")
+		return
+	}
+	txns, err := s.store.FinanceTxns(r.Context(), b.ID, from, to, 500)
+	if err != nil {
 		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, txns)
+}
+
+// postFinanceMatch says what a bank transaction was.
+func (s *Server) postFinanceMatch(w http.ResponseWriter, r *http.Request, b *db.Board) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		Kind     string `json:"kind"`
+		Ref      string `json:"ref"`
+		Remember string `json:"remember"`
+	}
+	if !decodeBody(w, r, &in) {
+		return
+	}
+	if err := s.store.MatchFinanceTxn(r.Context(), b.ID, id, in.Kind, in.Ref, in.Remember, s.boardToday(b)); err != nil {
+		writeFinanceErr(w, err)
+		return
+	}
+	s.getFinance(w, r, b)
+}
+
+func (s *Server) postFinanceSync(w http.ResponseWriter, r *http.Request, b *db.Board) {
+	if err := s.startSync(r.Context(), b); err != nil {
+		writeFinanceErr(w, err)
 		return
 	}
 	s.getFinance(w, r, b)

@@ -51,5 +51,11 @@ export const api = {
   financeEntries: (boardId, entries, adjust) =>
     request('POST', `/api/boards/${boardId}/finance/entries`, { entries, adjust }),
   deleteFinanceEntry: (boardId, id) => request('DELETE', `/api/boards/${boardId}/finance/entries/${id}`),
+  financeTxns: (boardId) => request('GET', `/api/boards/${boardId}/finance/transactions`),
+  matchFinanceTxn: (boardId, id, body) => request('POST', `/api/boards/${boardId}/finance/transactions/${id}/match`, body),
+  syncFinance: (boardId) => request('POST', `/api/boards/${boardId}/finance/sync`),
+  banks: (boardId) => request('GET', `/api/boards/${boardId}/finance/banks`),
+  unlinkBank: (boardId, id) => request('DELETE', `/api/boards/${boardId}/finance/banks/${id}`),
+  setBankAccount: (boardId, id, role) => request('PUT', `/api/boards/${boardId}/finance/accounts/${id}`, { role }),
   logout: () => request('POST', '/auth/logout'),
 };
