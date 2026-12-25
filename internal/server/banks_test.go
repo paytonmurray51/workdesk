@@ -490,3 +490,15 @@ func TestBankAccess(t *testing.T) {
 		t.Fatalf("signed-out link page = %d", rec.Code)
 	}
 }
+
+func TestBankWithoutTransactions(t *testing.T) {
+	h := newBank(t)
+	h.f.accounts = acct("chk", "depository", "2000", "2000")
+	h.link() // no cursor yet
+	if h.state().State != bankNew {
+		t.Fatalf("at first: %+v", h.state())
+	}
+	if h.now = h.now.Add(2 * time.Hour); h.state().State != bankOK {
+		t.Fatalf("later: %+v", h.state())
+	}
+}

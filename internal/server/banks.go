@@ -26,6 +26,7 @@ const (
 	syncHour    = 6               // the daily sync runs after this hour, board time
 	consentWarn = 14 * 24 * time.Hour
 	trialItems  = 10
+	firstHour   = time.Hour // how long a new bank gets to prepare its first transactions
 )
 
 type banks struct {
@@ -97,6 +98,7 @@ type syncStatus struct {
 
 func (s *Server) bankState(i *db.FinanceItem) string {
 	exp, err := time.Parse(time.RFC3339, i.ConsentExpires)
+	created, _ := time.Parse(time.RFC3339, i.CreatedAt)
 	switch {
 	case i.Env != s.cfg.Plaid.Env && s.cfg.Plaid.Enabled():
 		return bankOther
@@ -104,8 +106,8 @@ func (s *Server) bankState(i *db.FinanceItem) string {
 		return bankLogin
 	case i.ErrorCode != "":
 		return bankFailed
-	case i.Cursor == "":
-		return bankNew
+	case i.SyncedAt == "" || i.Cursor == "" && s.now().Sub(created) < firstHour:
+		return bankNew // a bank with only loans may never have transactions
 	case err == nil && exp.Before(s.now().Add(consentWarn)):
 		return bankExpires
 	}
@@ -280,7 +282,7 @@ func (s *Server) bankDue(b *db.Board, it *db.FinanceItem) bool {
 		return tried.Before(slot) // banks sometimes fix themselves; look once a day
 	case it.ErrorCode != "":
 		return now.Sub(tried) >= time.Hour
-	case it.Cursor == "" && now.Sub(at(it.CreatedAt)) < time.Hour:
+	case it.Cursor == "" && now.Sub(at(it.CreatedAt)) < firstHour:
 		return now.Sub(tried) >= time.Minute
 	}
 	return at(it.SyncedAt).Before(slot)
