@@ -135,10 +135,11 @@ resource_metadata=…` so connectors discover OAuth. Sample routine prompt:
 
 Finance tools are listed only for connections granted the Finance board. Read:
 `finance_summary`, `finance_next_payday`, `finance_goal_vs_actual`, `finance_upcoming_bills`,
-`finance_transactions`, `finance_debts`, `finance_funds`, `finance_get_plan`. Sync:
-`finance_sync`. Write (labelled as such): `finance_update_plan` (needs the current version and
-refuses to drop items unless told to) and `finance_set_balances`. No tool can link, unlink or
-map a bank.
+`finance_transactions`, `finance_debts`, `finance_funds`, `finance_get_plan`,
+`finance_bank_accounts`. Sync: `finance_sync`. Write (labelled as such): `finance_update_plan`
+(needs the current version and refuses to drop items unless told to), `finance_set_balances`,
+`finance_set_bank_account`, `finance_match_transaction` and `finance_record`. No tool can link or
+unlink a bank: only the signed-in person can.
 
 ## Finance board
 
