@@ -32,12 +32,14 @@ type Entry struct {
 
 // Balance is an account's current balance. AsOf is when it was last entered or synced.
 // Bank names the linked bank, if any; Awaiting is the part of Cents that was marked done
-// by hand and that the bank doesn't show yet.
+// by hand and that the bank doesn't show yet. Available says Cents is the bank's available
+// balance rather than the current one.
 type Balance struct {
 	Cents     int64  `json:"cents"`
 	AsOf      string `json:"as_of"`
 	PaidOffOn string `json:"paid_off_on"`
 	Bank      string `json:"bank"`
+	Available bool   `json:"available"`
 	Awaiting  int64  `json:"awaiting_cents"`
 }
 

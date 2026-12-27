@@ -53,9 +53,11 @@ func financeBalances(ctx context.Context, q querier, boardID int64) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	// Bills uses the available balance, which already leaves out pending charges.
+	// Accounts that hold money use the available balance, which already leaves out pending
+	// charges. On a card, available is unused credit, so debts use what's owed.
 	rows, err := q.QueryContext(ctx, `
-		SELECT a.role, CASE WHEN a.role = 'bills' THEN coalesce(a.available, a.current) ELSE coalesce(a.current, a.available) END,
+		SELECT a.role, CASE WHEN a.type = 'depository' THEN coalesce(a.available, a.current) ELSE coalesce(a.current, a.available) END,
+			a.type = 'depository' AND a.available IS NOT NULL,
 			a.type IN ('credit', 'loan'), a.as_of, a.paid_off_on, coalesce(nullif(i.institution, ''), 'Bank')
 		FROM finance_accounts a JOIN finance_items i ON i.id = a.item
 		WHERE a.board_id = ? AND a.role <> '' AND coalesce(a.available, a.current) IS NOT NULL`, boardID)
@@ -69,7 +71,7 @@ func financeBalances(ctx context.Context, q querier, boardID int64) (map[string]
 		var id string
 		var debt bool
 		var b finance.Balance
-		if err := rows.Scan(&id, &b.Cents, &debt, &b.AsOf, &b.PaidOffOn, &b.Bank); err != nil {
+		if err := rows.Scan(&id, &b.Cents, &b.Available, &debt, &b.AsOf, &b.PaidOffOn, &b.Bank); err != nil {
 			return nil, err
 		}
 		out[id], owed[id], linked = b, debt, true

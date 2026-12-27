@@ -177,8 +177,8 @@ All rules are in `internal/finance`, a pure package with tests. Nothing is estim
   also the redirect URI for banks that sign in on their own site.
 - **When:** daily after 6:00 board time, hourly after a failure, daily while a bank needs signing
   in again. "Sync now" waits 5 minutes between syncs, enforced by the server.
-- **Balances:** Bills uses the available balance (pending charges already out); other accounts use
-  the current one. Linked balances can't be typed over. Something marked done by hand counts
+- **Balances:** Bills and the funds use the available balance (pending charges already out), or the
+  current one when the bank gives no available balance. Debts use what's owed. Linked balances can't be typed over. Something marked done by hand counts
   against the bank's balance until the bank shows it, for up to 7 days.
 - **Matching** (`internal/finance/match.go`), for the Bills account from the plan's start date:
   a hand-made entry with the same amount; then the item whose "bank name contains" text appears;

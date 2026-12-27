@@ -55,6 +55,7 @@ type Period struct {
 	LowOn     string `json:"low_on"`
 	LowFloor  bool   `json:"low_below_floor"`
 	Bank      string `json:"bank"`           // where the Bills balance comes from, when linked
+	Available bool   `json:"available"`      // Bills is the bank's available balance
 	Awaiting  int64  `json:"awaiting_cents"` // marked done, not at the bank yet
 }
 
@@ -151,16 +152,17 @@ type Promo struct {
 }
 
 type FundView struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Kind    string `json:"kind"`
-	Cents   int64  `json:"cents"`
-	Target  int64  `json:"target_cents"`
-	Trigger int64  `json:"trigger_cents"`
-	Tracked bool   `json:"tracked"`
-	AsOf    string `json:"as_of"`
-	Stale   bool   `json:"stale"`
-	Bank    string `json:"bank"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Cents     int64  `json:"cents"`
+	Target    int64  `json:"target_cents"`
+	Trigger   int64  `json:"trigger_cents"`
+	Tracked   bool   `json:"tracked"`
+	AsOf      string `json:"as_of"`
+	Stale     bool   `json:"stale"`
+	Bank      string `json:"bank"`
+	Available bool   `json:"available"`
 }
 
 // Suggestion is to move money from the Irregular fund to a debt.
@@ -753,7 +755,7 @@ func (c *calc) payoffs(first int64) map[string]string {
 func (c *calc) funds() []FundView {
 	one := func(id, name, kind string, target int64, tracked bool) FundView {
 		b := c.Balances[id]
-		return FundView{ID: id, Name: name, Kind: kind, Cents: b.Cents, Target: target, Tracked: tracked, AsOf: b.AsOf, Stale: c.stale(id), Bank: b.Bank}
+		return FundView{ID: id, Name: name, Kind: kind, Cents: b.Cents, Target: target, Tracked: tracked, AsOf: b.AsOf, Stale: c.stale(id), Bank: b.Bank, Available: b.Available}
 	}
 	out := []FundView{one(AccountEmergency, "Emergency", "", c.Plan.Emergency.Target, false),
 		one(AccountIrregular, "Irregular", "", c.Plan.Irregular.Target, false)}
@@ -775,7 +777,7 @@ func Compute(in Input) Summary {
 	s := Summary{Today: in.Today, Ready: ready, Next: next, Groups: c.groups(ready), Settle: c.settle(),
 		Debts: c.debts(first), Funds: c.funds(), BalancesAsOf: in.Balances[AccountBills].AsOf}
 	s.Period = Period{Start: c.from, Next: c.to, Following: c.after, Bills: c.bal(AccountBills),
-		Bank: in.Balances[AccountBills].Bank, Awaiting: in.Balances[AccountBills].Awaiting}
+		Bank: in.Balances[AccountBills].Bank, Available: in.Balances[AccountBills].Available, Awaiting: in.Balances[AccountBills].Awaiting}
 	s.Period.HeldRent, _ = c.heldRent()
 	for i := range in.Entries {
 		if e := &in.Entries[i]; e.Kind == EntryExtra && e.Occ == c.from.Occ && e.Ref != AccountEmergency {

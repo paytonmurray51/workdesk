@@ -316,7 +316,7 @@ function PeriodTile({ s }) {
         <div><dt>Extra debt sent so far</dt><dd class="num">{fmt(p.extra_sent_cents)}</dd></div>
         <div>
           <dt>Bills balance</dt>
-          <dd class="num">{fmt(p.bills_cents)}{p.bank && <small>from {p.bank}</small>}
+          <dd class="num">{fmt(p.bills_cents)}{p.bank && <small>{p.available ? 'available at' : 'from'} {p.bank}</small>}
             {p.awaiting_cents !== 0 && <small>includes {fmt(p.awaiting_cents)} you marked done that the bank doesn’t show yet</small>}
             {p.held_rent_cents > 0 && <small>{fmt(p.held_rent_cents)} is held rent</small>}</dd>
         </div>
@@ -396,7 +396,7 @@ function GoalTile({ s, onMark, onUndo, onCharge, onMatch }) {
 }
 
 function AsOf({ v, onUpdate }) {
-  if (v.bank) return <p class={'small note ' + (v.stale ? 'warn-text' : 'muted')}>{v.stale ? '⚠ ' : ''}From {v.bank}, {short(v.as_of)}</p>;
+  if (v.bank) return <p class={'small note ' + (v.stale ? 'warn-text' : 'muted')}>{v.stale ? '⚠ ' : ''}{v.available ? 'Available at' : 'From'} {v.bank}, {short(v.as_of)}</p>;
   return (
     <div class="between note as-of">
       <span class={'small ' + (v.stale ? 'warn-text' : 'muted')}>

@@ -286,6 +286,39 @@ func (h *bankHarness) checkSecrets() {
 	}
 }
 
+// Money accounts show what's available; a card's available is unused credit, so it shows what's owed.
+func TestBankAvailable(t *testing.T) {
+	h := newBank(t)
+	h.f.accounts = acct("chk", "depository", "2000", "1900") + "," + acct("sav", "depository", "500", "420.50") + "," + acct("card", "credit", "300", "9700")
+	h.f.pages[""] = page("", "", "c1", false)
+	h.link()
+	h.role("sav", "emergency", 200)
+	h.role("card", "loan", 200)
+
+	check := func(want int64, available bool) {
+		t.Helper()
+		s := h.finOK("GET", "", "")
+		if s.Period.Bills != 190000 || !s.Period.Available || debtCents(s) != 30000 {
+			t.Fatalf("bills %d (%v), owed %d", s.Period.Bills, s.Period.Available, debtCents(s))
+		}
+		for _, f := range s.Funds {
+			if f.ID == "emergency" {
+				if f.Cents != want || f.Available != available {
+					t.Fatalf("emergency = %d (%v), want %d (%v)", f.Cents, f.Available, want, available)
+				}
+				return
+			}
+		}
+		t.Fatal("no emergency fund")
+	}
+	check(42050, true)
+
+	// Some banks give no available balance.
+	h.f.accounts = acct("chk", "depository", "2000", "1900") + "," + acct("sav", "depository", "500", "null") + "," + acct("card", "credit", "300", "9700")
+	h.sync()
+	check(50000, false)
+}
+
 func TestBankHandMarked(t *testing.T) {
 	h := newBank(t)
 	h.f.accounts = acct("chk", "depository", "2000", "2000") + "," + acct("ln", "loan", "10000", "null")
