@@ -41,5 +41,21 @@ export const api = {
   deleteToken: (id) => request('DELETE', `/api/tokens/${id}`),
   connections: () => request('GET', '/api/connections'),
   disconnect: (id) => request('DELETE', `/api/connections/${id}`),
+  finance: (boardId) => request('GET', `/api/boards/${boardId}/finance`),
+  financeCalendar: (boardId, month) => request('GET', `/api/boards/${boardId}/finance/calendar?month=${month}`),
+  financePlan: (boardId) => request('GET', `/api/boards/${boardId}/finance/plan`),
+  saveFinancePlan: (boardId, plan, version) => request('PUT', `/api/boards/${boardId}/finance/plan`, { plan, version }),
+  previewFinancePlan: (boardId, plan, version) => request('POST', `/api/boards/${boardId}/finance/preview`, { plan, version }),
+  financeBalances: (boardId, balances, settled) =>
+    request('POST', `/api/boards/${boardId}/finance/balances`, { balances, settled }),
+  financeEntries: (boardId, entries, adjust) =>
+    request('POST', `/api/boards/${boardId}/finance/entries`, { entries, adjust }),
+  deleteFinanceEntry: (boardId, id) => request('DELETE', `/api/boards/${boardId}/finance/entries/${id}`),
+  financeTxns: (boardId) => request('GET', `/api/boards/${boardId}/finance/transactions`),
+  matchFinanceTxn: (boardId, id, body) => request('POST', `/api/boards/${boardId}/finance/transactions/${id}/match`, body),
+  syncFinance: (boardId) => request('POST', `/api/boards/${boardId}/finance/sync`),
+  banks: (boardId) => request('GET', `/api/boards/${boardId}/finance/banks`),
+  unlinkBank: (boardId, id) => request('DELETE', `/api/boards/${boardId}/finance/banks/${id}`),
+  setBankAccount: (boardId, id, role) => request('PUT', `/api/boards/${boardId}/finance/accounts/${id}`, { role }),
   logout: () => request('POST', '/auth/logout'),
 };

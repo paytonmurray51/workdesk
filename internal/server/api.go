@@ -36,6 +36,8 @@ func (s *Server) apiRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/boards/{board}/days/{date}/timeboxes", s.authed(s.getTimeboxes))
 	mux.Handle("PATCH /api/boards/{board}/days/{date}/timeboxes", s.authed(s.acceptTimeboxes))
 
+	s.financeRoutes(mux)
+
 	mux.Handle("GET /api/boards/{board}/tokens", s.sessionOnly(s.listTokens))
 	mux.Handle("POST /api/boards/{board}/tokens", s.sessionOnly(s.createToken))
 	mux.Handle("DELETE /api/tokens/{id}", s.sessionOnly(s.deleteToken))
@@ -358,7 +360,7 @@ func (s *Server) postClear(w http.ResponseWriter, r *http.Request, p *principal)
 		return
 	}
 	c, err := s.clearBoard(r.Context(), p, b, in.Confirm)
-	if errors.Is(err, errConfirm) {
+	if errors.Is(err, errConfirm) || errors.Is(err, errClearFinance) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -371,8 +373,14 @@ func (s *Server) postClear(w http.ResponseWriter, r *http.Request, p *principal)
 
 var errConfirm = errors.New(`confirm must be the board's exact name`)
 
+var errClearFinance = errors.New("the Finance board can't be cleared; nothing was erased")
+
 // clearBoard is shared by REST and MCP: checks the confirmation, erases, logs who did it.
+// It always refuses finance boards.
 func (s *Server) clearBoard(ctx context.Context, p *principal, b *db.Board, confirm string) (*db.ClearCounts, error) {
+	if b.Kind == db.BoardFinance {
+		return nil, errClearFinance
+	}
 	if confirm != b.Name {
 		return nil, fmt.Errorf("%w (%q)", errConfirm, b.Name)
 	}

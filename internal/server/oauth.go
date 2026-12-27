@@ -66,15 +66,15 @@ func (s *Server) protectedResourceMeta(w http.ResponseWriter, r *http.Request) {
 func (s *Server) authServerMeta(w http.ResponseWriter, r *http.Request) {
 	b := s.cfg.BaseURL
 	writeJSON(w, http.StatusOK, map[string]any{
-		"issuer":                                b,
-		"authorization_endpoint":                b + "/oauth/authorize",
-		"token_endpoint":                        b + "/oauth/token",
-		"registration_endpoint":                 b + "/oauth/register",
-		"scopes_supported":                      []string{oauthScope},
-		"response_types_supported":              []string{"code"},
-		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
-		"code_challenge_methods_supported":      []string{"S256"},
-		"token_endpoint_auth_methods_supported": []string{"none", "client_secret_post", "client_secret_basic"},
+		"issuer":                                         b,
+		"authorization_endpoint":                         b + "/oauth/authorize",
+		"token_endpoint":                                 b + "/oauth/token",
+		"registration_endpoint":                          b + "/oauth/register",
+		"scopes_supported":                               []string{oauthScope},
+		"response_types_supported":                       []string{"code"},
+		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
+		"code_challenge_methods_supported":               []string{"S256"},
+		"token_endpoint_auth_methods_supported":          []string{"none", "client_secret_post", "client_secret_basic"},
 		"authorization_response_iss_parameter_supported": true,
 	})
 }
@@ -438,7 +438,7 @@ lists, to-dos, briefings, inbox, widgets and timeboxes. You'll return to <strong
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="req" value="{{.Req}}">
 <fieldset><legend>Boards</legend>
-{{range .Boards}}<label><input type="checkbox" name="board" value="{{.ID}}" checked> {{.Name}}</label>
+{{range .Boards}}<label><input type="checkbox" name="board" value="{{.ID}}"{{if ne .Kind "finance"}} checked{{end}}> <span>{{.Name}}{{if eq .Kind "finance"}}<br><small class="m">Balances, debts and transactions. Off unless you tick it.</small>{{end}}</span></label>
 {{end}}</fieldset>
 <div class="row"><button type="submit" name="decision" value="deny">Cancel</button>
 <button type="submit" name="decision" value="allow" class="p">Allow</button></div>

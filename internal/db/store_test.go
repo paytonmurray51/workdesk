@@ -50,13 +50,14 @@ func TestOpenUsesWALAndSeeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(boards) != 3 || boards[0].Name != "Work" || boards[1].Name != "Personal" || boards[2].Name != "Homelab" {
+	if len(boards) != 4 || boards[0].Name != "Work" || boards[1].Name != "Personal" || boards[2].Name != "Homelab" ||
+		boards[3].Name != "Finance" || boards[3].Kind != BoardFinance || boards[0].Kind != "standard" {
 		t.Fatalf("boards = %+v", boards)
 	}
 	if !boards[0].HasSchedule || boards[1].HasSchedule || boards[2].HasSchedule {
 		t.Fatalf("has_schedule: Work=%v Personal=%v", boards[0].HasSchedule, boards[1].HasSchedule)
 	}
-	for _, b := range boards {
+	for _, b := range boards[:3] {
 		lists, err := s.Lists(context.Background(), b.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -77,8 +78,8 @@ func TestMigrationsRunOnce(t *testing.T) {
 		var n int
 		s.DB.QueryRow(`SELECT count(*) FROM boards`).Scan(&n)
 		s.Close()
-		if n != 3 {
-			t.Fatalf("open %d: %d boards, want 3 (seed ran twice?)", i, n)
+		if n != 4 {
+			t.Fatalf("open %d: %d boards, want 4 (seed ran twice?)", i, n)
 		}
 	}
 }

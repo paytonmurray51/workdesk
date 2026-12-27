@@ -20,6 +20,7 @@ import (
 	"github.com/paytonmurray51/workdesk/internal/auth"
 	"github.com/paytonmurray51/workdesk/internal/config"
 	"github.com/paytonmurray51/workdesk/internal/db"
+	"github.com/paytonmurray51/workdesk/internal/plaid"
 )
 
 type Server struct {
@@ -31,6 +32,8 @@ type Server struct {
 	ui       fs.FS
 	schemas  *mcp.SchemaCache
 	feedback feedbackLimiter
+	now      func() time.Time // swapped in tests
+	banks    banks
 }
 
 func New(cfg *config.Config, store *db.Store, ui fs.FS) *Server {
@@ -42,6 +45,8 @@ func New(cfg *config.Config, store *db.Store, ui fs.FS) *Server {
 		signer:   signer,
 		ui:       ui,
 		schemas:  mcp.NewSchemaCache(),
+		now:      time.Now,
+		banks:    banks{plaid: plaid.New(cfg.Plaid), links: map[int64]pendingLink{}},
 	}
 	s.google = &auth.Google{
 		ClientID:     cfg.GoogleClientID,
@@ -66,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 	})
+	mux.HandleFunc("GET "+linkPath, s.linkPage)
 	mux.HandleFunc("/", s.serveUI)
 
 	// The OAuth authorization server and the MCP endpoint are called server-to-server or

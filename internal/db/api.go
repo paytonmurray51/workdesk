@@ -120,8 +120,8 @@ func (s *Store) VerifyAPIToken(ctx context.Context, secret string) (*APIToken, e
 // BoardByID returns a board without any access check.
 func (s *Store) BoardByID(ctx context.Context, id int64) (*Board, error) {
 	b := &Board{}
-	err := s.DB.QueryRowContext(ctx, `SELECT id, name, color, timezone, has_schedule FROM boards WHERE id = ?`, id).
-		Scan(&b.ID, &b.Name, &b.Color, &b.Timezone, &b.HasSchedule)
+	err := s.DB.QueryRowContext(ctx, `SELECT id, name, color, timezone, has_schedule, kind FROM boards WHERE id = ?`, id).
+		Scan(&b.ID, &b.Name, &b.Color, &b.Timezone, &b.HasSchedule, &b.Kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

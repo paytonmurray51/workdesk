@@ -79,10 +79,11 @@ func (s *Server) newMCPServer(p *principal) *mcp.Server {
 		"People accept the plan on the dashboard; nothing is written to any calendar."}, t.proposeTimeboxes)
 	mcp.AddTool(srv, &mcp.Tool{Name: "clear_board",
 		Description: "DESTRUCTIVE, no undo: erase everything posted to a board (all list items, briefings, inbox, widgets, timeboxes). " +
-			"Keeps the board, its lists and its connections. Only call this when the user explicitly asks to clear or erase that board. " +
+			"Keeps the board, its lists and its connections. Always refuses the Finance board. Only call this when the user explicitly asks to clear or erase that board. " +
 			"confirm must be the board's exact name.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)},
 	}, t.clearBoard)
+	t.addFinanceTools(srv)
 	return srv
 }
 
@@ -139,9 +140,12 @@ func (t *mcpTools) resolveList(ctx context.Context, listID int64, board, name st
 
 func toolErr(err error) error {
 	var ie inputError
+	var fe db.FinanceError
 	switch {
 	case errors.As(err, &ie):
 		return ie
+	case errors.As(err, &fe):
+		return fe
 	case errors.Is(err, db.ErrInvalid):
 		return errors.New("invalid input: check required fields and limits")
 	case errors.Is(err, db.ErrNotFound):
@@ -155,7 +159,6 @@ func toolErr(err error) error {
 type boardArg struct {
 	Board string `json:"board" jsonschema:"board name (e.g. Work) or id"`
 }
-
 
 type boardOut struct {
 	ID          int64  `json:"id"`

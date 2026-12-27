@@ -30,6 +30,9 @@ the "Chosen direction · Option C, outdoors" artboards in the Workdesk design ca
   briefings and incidents (repo `paytonmurray51/homelab-fleet`). There is no "new board" UI;
   boards are added by migration.
 
+- A fourth board, **Finance** (2026-12-24, migration 007, `boards.kind = 'finance'`), has its own
+  screens instead of lists. See [Finance board](#finance-board).
+
 ## Stack (lightweight)
 
 | Part | Choice | Why |
@@ -59,6 +62,12 @@ the "Chosen direction · Option C, outdoors" artboards in the Workdesk design ca
 - `widgets` (board, name, JSON payload) — calendar events, Jira issues snapshot
 - `timeboxes` (board, date, start, end, kind: task / meeting / break, title, item_ids, accepted)
 - `layouts` (user, board, JSON of box order and sizes)
+- `finance_plans` (board, plan JSON, version), `finance_balances` (board, account, cents, as_of,
+  paid_off_on), `finance_entries` (what happened: paychecks, rent, bills, transfers, extra
+  payments, unplanned charges, with the balance changes each one made so it can be undone)
+- `finance_items` (linked banks: encrypted access token, sync cursor, status), `finance_accounts`
+  (balances, and which plan account each feeds), `finance_transactions` (and the entry each
+  became)
 
 ## API (REST, bearer token or session cookie)
 
@@ -84,7 +93,22 @@ PUT    /api/boards/{board}/days/{date}/timeboxes array or {boxes: [...]}, replac
 GET    /api/boards/{board}/days/{date}/timeboxes
 PATCH  /api/boards/{board}/days/{date}/timeboxes {accepted}; accept or un-accept the day's plan
 POST   /api/feedback                            {kind bug|idea|other, message, board, view, page}; files a GitHub issue (session only)
+# finance boards only (404 elsewhere); amounts are integer cents
+GET    /api/boards/{board}/finance               the calculated board
+GET    /api/boards/{board}/finance/calendar?month=YYYY-MM
+GET    /api/boards/{board}/finance/plan
+PUT    /api/boards/{board}/finance/plan          {plan, version}; 409 if it changed meanwhile
+POST   /api/boards/{board}/finance/preview       {plan}; next payday with an unsaved plan
+POST   /api/boards/{board}/finance/balances      {balances: {account: cents}, settled: [entries]}
+POST   /api/boards/{board}/finance/entries       {entries, adjust}; adjust also moves balances
+DELETE /api/boards/{board}/finance/entries/{id}  undo
+GET    /api/boards/{board}/finance/transactions?from&to
+POST   /api/boards/{board}/finance/transactions/{id}/match  {kind, ref, remember}
+POST   /api/boards/{board}/finance/sync          runs in the background; 5-minute wait
 # session only (Settings UI)
+GET      /api/boards/{board}/finance/banks       DELETE .../finance/banks/{id}
+POST     /api/boards/{board}/finance/link        and .../link/done (used by the /finance/link page)
+PUT      /api/boards/{board}/finance/accounts/{id}  {role}
 GET|POST /api/boards/{board}/tokens   DELETE /api/tokens/{id}
 GET      /api/connections             DELETE /api/connections/{id}
 ```
@@ -107,11 +131,74 @@ board's "Today". Unauthenticated calls get `401` with `WWW-Authenticate: Bearer
 resource_metadata=…` so connectors discover OAuth. Sample routine prompt:
 [docs/routines/morning-brief.md](routines/morning-brief.md).
 
+`clear_board` always refuses the Finance board.
+
+Finance tools are listed only for connections granted the Finance board. Read:
+`finance_summary`, `finance_next_payday`, `finance_goal_vs_actual`, `finance_upcoming_bills`,
+`finance_transactions`, `finance_debts`, `finance_funds`, `finance_get_plan`,
+`finance_bank_accounts`. Sync: `finance_sync`. Write (labelled as such): `finance_update_plan`
+(needs the current version and refuses to drop items unless told to), `finance_set_balances`,
+`finance_set_bank_account`, `finance_match_transaction` and `finance_record`. No tool can link or
+unlink a bank: only the signed-in person can.
+
+## Finance board
+
+All rules are in `internal/finance`, a pure package with tests. Nothing is estimated by AI.
+
+- **Paydays:** the 15th and the 30th by default (the second can be the last business day
+  instead), moved earlier when that isn't a business day. Bank holidays follow the Federal Reserve calendar.
+- **Pay period:** switches when every paycheck for a payday has been recorded. Until that
+  payday's extra payment is recorded, the board shows it as "ready to send".
+- **Amount to send** = Bills balance + paychecks not yet received - transfers not yet made
+  - unpaid bills due before the following payday (overdue ones included) - floor. Never
+  negative; a shortfall is shown instead.
+- **Rent** counts only once it arrives, then stays reserved until the bill it's held for is paid.
+- **Order:** Emergency fund up to its target, credit cards by highest rate, then loans in the
+  plan's order. A 0% promo card keeps its fixed payment and warns if it won't clear in time.
+- **Paid-off debts:** the split percentage of the payment stays in the amount to send and the
+  rest is added to giving, half on each payday, starting the payday after it's paid off.
+- **Tracked only:** other debts (such as a mortgage) and funds (such as a 401(k)) can be added
+  by hand and don't affect the amount to send.
+- **Linked bills:** marking a debt's bill paid lowers its balance by the estimated principal.
+- **Occurrences** are keyed by month (`2026-12`) or payday (`2026-12/2`), so changing a due day
+  later doesn't make old items look unpaid. New items count from the day they're added.
+- **Access:** connections and tokens list their boards by id, so existing ones don't get
+  Finance, and the consent page leaves it unticked.
+
+### Bank sync (Plaid, optional)
+
+- **Read-only.** The only product requested is `transactions`. Endpoints used: link/token/create,
+  public_token/exchange, accounts/get, transactions/sync, item/get, item/remove. The paid refresh
+  and real-time balance endpoints are not used, so data is as fresh as Plaid's own updates.
+- **Off until configured** in `.env` (`PLAID_ENV`, `PLAID_CLIENT_ID`, `PLAID_SECRET`,
+  `WORKDESK_FINANCE_KEY`). A wrong setting turns it off with a message; the app still runs.
+- **Tokens** are encrypted with AES-256-GCM. Logs hold only row ids and Plaid error codes.
+- **Linking** happens on `/finance/link`, the only page whose CSP allows Plaid's script. It's
+  also the redirect URI for banks that sign in on their own site.
+- **When:** daily after 6:00 board time, hourly after a failure, daily while a bank needs signing
+  in again. "Sync now" waits 5 minutes between syncs, enforced by the server.
+- **Balances:** Bills and the funds use the available balance (pending charges already out), or the
+  current one when the bank gives no available balance. Debts use what's owed. Linked balances can't be typed over. Something marked done by hand counts
+  against the bank's balance until the bank shows it, for up to 7 days.
+- **Matching** (`internal/finance/match.go`), for the Bills account from the plan's start date:
+  a hand-made entry with the same amount; then the item whose "bank name contains" text appears;
+  then the only open item with that exact amount; else unplanned. On a bill that pays a debt, a
+  second or much larger payment is an extra payment. A choice made by a person is kept.
+- **Pending charges** that post keep their row through `pending_transaction_id`, so nothing is
+  counted twice.
+- **Environments don't mix:** sandbox banks must be unlinked before linking real ones, and
+  unlinking a sandbox bank removes its data. Unlinking a real one keeps the history and the last
+  balances. The trial allows 10 production connections in total, including unlinked ones.
+
+Phases: 1. board, plan editor and rules, with balances entered by hand; 2. MCP tools; 3. Plaid
+and Sync now. **All built 2026-12-24.**
+
 ## Background jobs (inside the binary)
 
 - Midnight per board timezone: move unchecked Today items to the next day (skip weekends on
   boards marked work-days-only), increment `carried_days`.
-- Nightly SQLite backup to `/var/lib/workdesk/backups` (keep 14).
+- Daily after 6:00: sync linked banks (see [Bank sync](#bank-sync-plaid-optional)).
+- Not built yet: nightly SQLite backup to `/var/lib/workdesk/backups` (keep 14).
 
 ## Deploy on Proxmox
 
@@ -135,7 +222,7 @@ resource_metadata=…` so connectors discover OAuth. Sample routine prompt:
   `no-new-privileges` is off because on docker-host it makes exec fail.
 - Updates: GitHub Actions builds and pushes the image to GHCR (private) on each tag;
   `docker compose pull && docker compose up -d` on the VM.
-- Backups: Proxmox vzdump of the VM, plus nightly SQLite copies inside the data volume.
+- Backups: Proxmox vzdump of the VM, plus (not built yet) nightly SQLite copies inside the data volume.
 
 ## Work board schedule defaults
 
